@@ -2,14 +2,26 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import RetencionesCalculator from './RetencionesCalculator'
 import MultiBancoModal from '../../../components/MultiBancoModal'
+import ComprobanteUploader from '../../../components/ComprobanteUploader'
+import {
+  uploadComprobanteFile,
+  recalculateProveedorTotals,
+  DEFAULT_UNIDAD_TRIBUTARIA
+} from '../../../utils/comprasHelpers'
 import supabase from '../../../../../../../../../../api/supaBase.js'
 import { useNotification } from '../../../../../../../../../../contexts/NotificationContext'
+import { useOperaciones } from '../../../../../../../../../../contexts/OperacionesContext'
 import FeedbackModal from '../../../../../../../../../common/FeedbackModal/FeedbackModal'
+import { AddIcon, DelateIcon } from '../../../../../../../../../../assets/icons/Icons'
 import '../ComprasConFacturaMain.css'
 
 const FacturaForm = ({ projectId, onFacturaSaved, facturaEdit, onCancelEdit }) => {
   const { showToast } = useNotification();
-  const [formData, setFormData] = useState({
+  const { getFacturas } = useOperaciones();
+  const [comprobanteFile, setComprobanteFile] = useState(null);
+  const [saving, setSaving] = useState(false);
+
+  const initialFormState = {
     categoria: '',
     subcategorias: [''],
     proveedor: '',
@@ -37,11 +49,16 @@ const FacturaForm = ({ projectId, onFacturaSaved, facturaEdit, onCancelEdit }) =
     pagadoDolares: 0,
     retencionPorCobrar: 0,
     retencionCobrada: 0,
+    unidadTributaria: DEFAULT_UNIDAD_TRIBUTARIA,
     modoPago: '',
     obraContrato: '',
     observaciones: '',
-    valuacion: ''
-  })
+    valuacion: '',
+    comprobante_url: '',
+    comprobante_nombre: ''
+  };
+
+  const [formData, setFormData] = useState(initialFormState)
 
   const [categorias, setCategorias] = useState([])
   const [modosPago, setModosPago] = useState([])
@@ -74,49 +91,18 @@ const FacturaForm = ({ projectId, onFacturaSaved, facturaEdit, onCancelEdit }) =
 
   // Cargar datos de edición si existe
   useEffect(() => {
+    setComprobanteFile(null);
     if (facturaEdit) {
-      console.log('Cargando datos de edición:', facturaEdit)
       setFormData({
+        ...initialFormState,
         ...facturaEdit,
+        modoPago: facturaEdit.modoPago || '',
         subcategorias: Array.isArray(facturaEdit.subcategorias)
           ? facturaEdit.subcategorias
           : (facturaEdit.subcategoria ? [facturaEdit.subcategoria] : [''])
       })
     } else {
-      // Resetear formulario para nueva factura
-      setFormData({
-        categoria: '',
-        subcategorias: [''],
-        proveedor: '',
-        tipoRif: 'J-',
-        rif: '',
-        direccion: '',
-        fechaFactura: '',
-        fechaRecibida: '',
-        numeroFactura: '',
-        numeroControl: '',
-        descripcion: '',
-        excento: 0,
-        baseImponible: 0,
-        iva: 0,
-        subTotalPagar: 0,
-        tasaPago: 0,
-        subTotalDolares: 0,
-        retencionIva: '',
-        conceptoIslr: '',
-        retencionIslr: 0,
-        totalPagar: 0,
-        totalPagarDolares: 0,
-        pagado: '',
-        montoPagado: 0,
-        pagadoDolares: 0,
-        retencionPorCobrar: 0,
-        retencionCobrada: 0,
-        modoPago: '',
-        obraContrato: '',
-        observaciones: '',
-        valuacion: ''
-      })
+      setFormData(initialFormState)
     }
   }, [facturaEdit])
 
@@ -169,17 +155,16 @@ const FacturaForm = ({ projectId, onFacturaSaved, facturaEdit, onCancelEdit }) =
         else setValuaciones(valData.map(v => v.valuation_number))
       }
 
-      // Cargar Subcategorías existentes
+      // Cargar Subcategorías desde la tabla compartida subcategorias_compras
       const { data: subData, error: subError } = await supabase
-        .from('facturas')
-        .select('subcategorias')
+        .from('subcategorias_compras')
+        .select('nombre')
+        .order('nombre', { ascending: true })
 
       if (subError) {
         console.error('Error cargando subcategorías:', subError)
       } else if (subData) {
-        const allSubs = subData.flatMap(f => f.subcategorias || [])
-        const uniqueSubs = [...new Set(allSubs)].filter(Boolean).sort()
-        setAvailableSubcategorias(uniqueSubs)
+        setAvailableSubcategorias(subData.map(s => s.nombre).filter(Boolean))
       }
     }
     fetchData()
@@ -307,7 +292,7 @@ const FacturaForm = ({ projectId, onFacturaSaved, facturaEdit, onCancelEdit }) =
           rif: '',
           direccion: ''
         })
-        setShowProveedorModal(false)
+        setIsProveedorModalOpen(false)
         showToast('Proveedor guardado exitosamente.', 'success')
       }
     } else {
@@ -342,104 +327,93 @@ const FacturaForm = ({ projectId, onFacturaSaved, facturaEdit, onCancelEdit }) =
       });
       return
     }
+    setSaving(true);
     try {
-      // Calcular nuevos totales para el proveedor
-      // Obtener datos actuales del proveedor si existe (Búsqueda GLOBAL por RIF)
+      // 1. Guardar nuevas subcategorías en subcategorias_compras si no existen
+      const nuevasSubcategorias = formData.subcategorias.filter(
+        sub => sub && sub.trim() !== '' && !availableSubcategorias.includes(sub)
+      );
+      if (nuevasSubcategorias.length > 0) {
+        const uniqueNuevas = [...new Set(nuevasSubcategorias)];
+        const { error: subErr } = await supabase
+          .from('subcategorias_compras')
+          .insert(uniqueNuevas.map(nombre => ({ nombre })));
+        if (!subErr) {
+          setAvailableSubcategorias(prev => [...prev, ...uniqueNuevas].sort());
+        }
+      }
+
+      // 2. Subir comprobante adjunto si se seleccionó uno nuevo
+      let comprobanteUrl = formData.comprobante_url || null;
+      let comprobanteNombre = formData.comprobante_nombre || null;
+      if (comprobanteFile) {
+        const uploaded = await uploadComprobanteFile(comprobanteFile, projectId, 'facturas');
+        comprobanteUrl = uploaded.url;
+        comprobanteNombre = uploaded.nombre;
+      }
+
+      // 3. Asegurar proveedor registrado en tabla proveedores (GLOBAL)
       let existingProvQuery = supabase
         .from('proveedores')
-        .select('id, total_facturas, total_gastado_dolares')
+        .select('id')
         .limit(1)
         .maybeSingle()
 
-      // Si tenemos RIF, buscamos por RIF (prioridad)
       if (formData.rif && formData.rif.trim()) {
         existingProvQuery = existingProvQuery
           .eq('tiporif', formData.tipoRif)
           .eq('rif', formData.rif)
       } else {
-        // Si no hay RIF, buscamos por Nombre exacto para evitar colisión de "sin rif"
         existingProvQuery = existingProvQuery
           .eq('nombre', formData.proveedor)
       }
 
       const { data: existingProv } = await existingProvQuery
 
-      let newTotalFacturas = 0
-      let newTotalGastado = 0
-      let existingProvId = null
-
-      if (existingProv) {
-        existingProvId = existingProv.id
-        newTotalFacturas = existingProv.total_facturas || 0
-        newTotalGastado = existingProv.total_gastado_dolares || 0
-      }
-
-      // Si es una nueva factura (no edición), incrementar contadores
-      if (!facturaEdit) {
-        newTotalFacturas += 1
-        newTotalGastado += (formData.subTotalDolares || 0)
-      }
-
       const proveedorData = {
         nombre: formData.proveedor,
         tiporif: formData.tipoRif,
         rif: formData.rif,
         direccion: formData.direccion,
-        total_facturas: newTotalFacturas,
-        total_gastado_dolares: newTotalGastado,
         updatedat: new Date().toISOString()
       }
 
-      // Si no existe, agregamos el projectId para la creación
-      if (!existingProvId) {
-        proveedorData.projectid = projectId
-      }
-
-      let provError
-
-      if (existingProvId) {
-        // ACTUALIZAR proveedor existente (GLOBAL)
-        const { error } = await supabase
+      if (existingProv?.id) {
+        await supabase
           .from('proveedores')
           .update(proveedorData)
-          .eq('id', existingProvId)
-        provError = error
+          .eq('id', existingProv.id)
       } else {
-        // INSERTAR nuevo proveedor (con projectId actual)
-        const { error } = await supabase
+        await supabase
           .from('proveedores')
-          .insert(proveedorData)
-        provError = error
+          .insert({
+            ...proveedorData,
+            projectid: projectId,
+            total_facturas: 0,
+            total_gastado_dolares: 0
+          })
       }
 
-      if (provError) {
-        console.error('Error al guardar proveedor:', provError)
-      } else {
-        // Recargar proveedores (Global)
-        const { data: newProvs } = await supabase
-          .from('proveedores')
-          .select('*')
-        if (newProvs) setProveedores(newProvs)
+      const cleanedFormData = {
+        ...formData,
+        comprobante_url: comprobanteUrl,
+        comprobante_nombre: comprobanteNombre,
+        unidadTributaria: Number(formData.unidadTributaria) || DEFAULT_UNIDAD_TRIBUTARIA
       }
-
-      const cleanedFormData = { ...formData }
-      // Remove id, createdAt, updatedAt, status if they are not part of the insert/update payload
       delete cleanedFormData.id
       delete cleanedFormData.createdAt
       delete cleanedFormData.updatedAt
       delete cleanedFormData.status
 
-      let data, error
+      let error
 
       if (facturaEdit) {
-        // Modo edición
-        ({ data, error } = await supabase
+        ({ error } = await supabase
           .from('facturas')
           .update({ ...cleanedFormData, updatedAt: new Date().toISOString() })
           .eq('id', facturaEdit.id))
       } else {
-        // Modo creación
-        ({ data, error } = await supabase
+        ({ error } = await supabase
           .from('facturas')
           .insert({
             ...cleanedFormData,
@@ -451,49 +425,24 @@ const FacturaForm = ({ projectId, onFacturaSaved, facturaEdit, onCancelEdit }) =
 
       if (error) throw error
 
-      // Actualizar lista de subcategorías disponibles
-      const nuevasSubcategorias = formData.subcategorias.filter(s => s && !availableSubcategorias.includes(s))
-      if (nuevasSubcategorias.length > 0) {
-        setAvailableSubcategorias(prev => [...prev, ...nuevasSubcategorias].sort())
-      }
+      // 4. Recalcular acumulados reales del proveedor y sincronizar OperacionesContext (Resumen)
+      await Promise.all([
+        recalculateProveedorTotals({
+          nombre: formData.proveedor,
+          tipoRif: formData.tipoRif,
+          rif: formData.rif
+        }),
+        getFacturas ? getFacturas() : Promise.resolve()
+      ]);
+
+      const { data: newProvs } = await supabase.from('proveedores').select('*')
+      if (newProvs) setProveedores(newProvs)
 
       onFacturaSaved()
 
-      // Reset form solo si no estamos editando
       if (!facturaEdit) {
-        setFormData({
-          categoria: '',
-          subcategorias: [''],
-          proveedor: '',
-          tipoRif: 'J-',
-          rif: '',
-          direccion: '',
-          fechaFactura: '',
-          fechaRecibida: '',
-          numeroFactura: '',
-          numeroControl: '',
-          descripcion: '',
-          excento: 0,
-          baseImponible: 0,
-          iva: 0,
-          subTotalPagar: 0,
-          tasaPago: 0,
-          subTotalDolares: 0,
-          retencionIva: '',
-          conceptoIslr: '',
-          retencionIslr: 0,
-          totalPagar: 0,
-          totalPagarDolares: 0,
-          pagado: '',
-          montoPagado: 0,
-          pagadoDolares: 0,
-          retencionPorCobrar: 0,
-          retencionCobrada: 0,
-          modoPago: '',
-          obraContrato: '',
-          observaciones: '',
-          valuacion: ''
-        })
+        setFormData(initialFormState)
+        setComprobanteFile(null)
       }
 
       setFeedback({
@@ -510,13 +459,22 @@ const FacturaForm = ({ projectId, onFacturaSaved, facturaEdit, onCancelEdit }) =
         title: 'Error',
         message: `Error al guardar la factura: ${error.message}. Por favor, intente nuevamente.`
       });
+    } finally {
+      setSaving(false);
     }
   }
 
   return (
-    <div className="ccf-factura-form" id="factura-form-dark-mode" >
+    <div className="ccf-factura-form">
       <div className="ccf-form-header">
-        <h3>{facturaEdit ? 'Editar Factura' : 'Nueva Factura'}</h3>
+        <div>
+          <h3>{facturaEdit ? 'Editar Factura' : 'Nueva Factura'}</h3>
+          <p className="ccf-form-subtitle">
+            {facturaEdit
+              ? `Editando factura N° ${facturaEdit.numeroFactura || ''}`
+              : 'Completa los datos fiscales, retenciones y adjunta la foto del comprobante'}
+          </p>
+        </div>
         {facturaEdit && (
           <button type="button" className="ccf-btn-secondary" onClick={onCancelEdit}>
             Cancelar Edición
@@ -565,7 +523,7 @@ const FacturaForm = ({ projectId, onFacturaSaved, facturaEdit, onCancelEdit }) =
                   className="ccf-btn-add-inline"
                   title="Agregar nueva categoría"
                 >
-                  +
+                  <AddIcon fill="white" style={{ width: '20px', height: '20px' }} />
                 </button>
               </div>
             </div>
@@ -573,14 +531,13 @@ const FacturaForm = ({ projectId, onFacturaSaved, facturaEdit, onCancelEdit }) =
             <div className="ccf-form-group">
               <label>SUBCATEGORÍAS</label>
               {formData.subcategorias.map((sub, index) => (
-                <div key={index} className="ccf-subcategoria-input-group" style={{ display: 'flex', gap: '5px', alignItems: 'center', marginBottom: '10px' }}>
+                <div key={index} className="ccf-subcategoria-input-group">
                   <input
                     type="text"
                     value={sub}
                     onChange={(e) => handleSubcategoriaChange(index, e.target.value)}
                     placeholder={`Subcategoría ${index + 1}`}
                     list="subcategorias-list"
-                    style={{ flex: 1 }}
                   />
                   {formData.subcategorias.length > 1 && (
                     <button
@@ -589,7 +546,7 @@ const FacturaForm = ({ projectId, onFacturaSaved, facturaEdit, onCancelEdit }) =
                       className="ccf-btn-remove-subcategory"
                       title="Eliminar subcategoría"
                     >
-                      -
+                      <DelateIcon fill="#dc2626" style={{ width: '20px', height: '20px' }} />
                     </button>
                   )}
                   {index === formData.subcategorias.length - 1 && (
@@ -599,7 +556,7 @@ const FacturaForm = ({ projectId, onFacturaSaved, facturaEdit, onCancelEdit }) =
                       className="ccf-btn-add-inline"
                       title="Añadir Subcategoría"
                     >
-                      +
+                      <AddIcon fill="white" style={{ width: '20px', height: '20px' }} />
                     </button>
                   )}
                 </div>
@@ -636,7 +593,7 @@ const FacturaForm = ({ projectId, onFacturaSaved, facturaEdit, onCancelEdit }) =
                   className="ccf-btn-add-inline"
                   title="Agregar nuevo proveedor"
                 >
-                  +
+                  <AddIcon fill="white" style={{ width: '20px', height: '20px' }} />
                 </button>
               </div>
             </div>
@@ -820,7 +777,7 @@ const FacturaForm = ({ projectId, onFacturaSaved, facturaEdit, onCancelEdit }) =
               <div className="ccf-input-with-button">
                 <select
                   name="modoPago"
-                  value={formData.modoPago.startsWith('Multi-Banco') ? 'Multi-Banco' : formData.modoPago}
+                  value={String(formData.modoPago || '').startsWith('Multi-Banco') ? 'Multi-Banco' : (formData.modoPago || '')}
                   onChange={handleModoPagoChange}
                   className="modo-pago-select"
                 >
@@ -838,15 +795,15 @@ const FacturaForm = ({ projectId, onFacturaSaved, facturaEdit, onCancelEdit }) =
                   className="ccf-btn-add-inline"
                   title="Agregar nuevo modo de pago"
                 >
-                  +
+                  <AddIcon fill="white" style={{ width: '20px', height: '20px' }} />
                 </button>
               </div>
               {/* Vista previa de Multi-Banco */}
-              {formData.modoPago && formData.modoPago.startsWith('Multi-Banco') && (
+              {String(formData.modoPago || '').startsWith('Multi-Banco') && (
                 <div className="multi-banco-preview" style={{ marginTop: '10px', padding: '10px', backgroundColor: '#f8f9fa', borderRadius: '4px', border: '1px solid #e9ecef', fontSize: '0.9em' }}>
                   <strong style={{ display: 'block', marginBottom: '5px', color: '#495057' }}>Detalle de Pago:</strong>
                   <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
-                    {formData.modoPago.replace('Multi-Banco: ', '').split(', ').map((item, index) => (
+                    {String(formData.modoPago || '').replace('Multi-Banco: ', '').split(', ').map((item, index) => (
                       <li key={index} style={{ marginBottom: '3px', display: 'flex', justifyContent: 'space-between' }}>
                         <span>{item.split(': ')[0]}</span>
                         <span style={{ fontWeight: '600' }}>{item.split(': ')[1]}</span>
@@ -862,40 +819,41 @@ const FacturaForm = ({ projectId, onFacturaSaved, facturaEdit, onCancelEdit }) =
               <input
                 type="text"
                 name="obraContrato"
-                value={formData.obraContrato}
+                value={formData.obraContrato || ''}
                 onChange={handleInputChange}
                 placeholder="Referencia de obra o contrato"
               />
             </div>
 
-            <div className="ccf-form-group">
-              <label>MONTO PAGADO (Bs)</label>
-              <div className="ccf-readonly-value">{formData.montoPagado.toFixed(2)}</div>
-            </div>
-
-            <div className="ccf-form-group">
-              <label>PAGADO EN DÓLARES ($)</label>
-              <div className="ccf-readonly-value">{formData.pagadoDolares.toFixed(2)}</div>
-            </div>
-
-            <div className="ccf-form-group">
-              <label>VALUACIÓN</label>
-              <input
-                type="text"
-                name="valuacion"
-                value={formData.valuacion || ''}
-                onChange={handleInputChange}
-                placeholder="N° de Valuación"
+            <div className="ccf-form-group full-width">
+              <ComprobanteUploader
+                label="FOTO / PDF DE LA FACTURA O COMPROBANTE"
+                existingUrl={formData.comprobante_url}
+                existingName={formData.comprobante_nombre}
+                selectedFile={comprobanteFile}
+                onFileSelect={(file) => setComprobanteFile(file)}
+                onRemove={() => {
+                  setComprobanteFile(null);
+                  setFormData((prev) => ({
+                    ...prev,
+                    comprobante_url: '',
+                    comprobante_nombre: ''
+                  }));
+                }}
               />
             </div>
           </div>
         </div>
 
         <div className="form-actions">
-          <button type="submit" className="btn-primary">
-            {facturaEdit ? 'Actualizar Factura' : 'Guardar Factura'}
+          <button type="submit" className="btn-primary" disabled={saving}>
+            {saving
+              ? 'Guardando...'
+              : facturaEdit
+              ? 'Actualizar Factura'
+              : 'Guardar Factura'}
           </button>
-          <button type="button" className="btn-secondary" onClick={onCancelEdit}>
+          <button type="button" className="btn-secondary" onClick={onCancelEdit} disabled={saving}>
             Cancelar
           </button>
         </div>

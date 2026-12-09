@@ -69,11 +69,12 @@ const ProveedoresSinFacturaList = ({ projectId, refreshTrigger, parentFilters })
     setProveedores(Object.values(proveedoresMap))
   }
 
-  const proveedoresFiltrados = proveedores.filter(proveedor =>
-    !filtroProveedor ||
-    proveedor.proveedor.toLowerCase().includes(filtroProveedor.toLowerCase()) ||
-    (proveedor.rif && proveedor.rif.includes(filtroProveedor))
-  )
+  const proveedoresFiltrados = proveedores.filter(proveedor => {
+    const q = String(filtroProveedor || '').toLowerCase().trim()
+    return !q ||
+      String(proveedor.proveedor || '').toLowerCase().includes(q) ||
+      String(proveedor.rif || '').toLowerCase().includes(q)
+  })
 
   return (
     <div className="proveedores-sin-factura-list"> {/* Keeps generic wrapper */}
@@ -180,9 +181,11 @@ const ProveedoresSinFacturaList = ({ projectId, refreshTrigger, parentFilters })
                       .sort((a, b) => b[1] - a[1])
                       .slice(0, 3)
                       .map(([categoria, count]) => (
-                        <div key={categoria} className="categoria-item">
-                          <span>{categoria}:</span>
-                          <span>{count} compras</span>
+                        <div key={categoria} className="prov-categoria-row">
+                          <span className="prov-categoria-name">{categoria || 'Sin categoría'}</span>
+                          <span className="prov-categoria-count">
+                            {count === 1 ? '1 compra' : `${count} compras`}
+                          </span>
                         </div>
                       ))
                   })()}

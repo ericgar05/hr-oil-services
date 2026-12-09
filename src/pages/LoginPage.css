@@ -32,8 +32,10 @@
 }
 
 .login-logo {
-  width: 100px;
-  height: 100px;
+  width: 280px;
+  max-width: 100%;
+  height: auto;
+  border-radius: 16px;
   margin-bottom: 1rem;
 }
 

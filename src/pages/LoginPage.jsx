@@ -23,11 +23,10 @@ const Login = () => {
       <article className="login-container">
         <div className="login-header">
           <img
-            src="/logo-hyr.png"
-            alt="HR Oil Services"
+            src="/dcp-logo.jpeg"
+            alt="Inversiones Dicopra C.A."
             className="login-logo"
           />
-          <h1>H&R Oil Services C.A.</h1>
           <p>Sistema de Gestión de Proyectos</p>
         </div>
 

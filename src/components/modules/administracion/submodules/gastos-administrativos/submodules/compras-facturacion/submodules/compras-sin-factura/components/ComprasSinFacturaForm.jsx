@@ -1,14 +1,23 @@
 import { useState, useEffect } from 'react'
 import supabase from '../../../../../../../../../../api/supaBase'
 import { useNotification } from '../../../../../../../../../../contexts/NotificationContext'
+import { useOperaciones } from '../../../../../../../../../../contexts/OperacionesContext'
 import FeedbackModal from '../../../../../../../../../common/FeedbackModal/FeedbackModal'
 import MultiBancoModal from '../../../components/MultiBancoModal';
+import ComprobanteUploader from '../../../components/ComprobanteUploader';
+import {
+  uploadComprobanteFile,
+  recalculateProveedorTotals
+} from '../../../utils/comprasHelpers';
 import { AddIcon, DelateIcon, XIcon } from '../../../../../../../../../../assets/icons/Icons'
 
 const ComprasSinFacturaForm = ({ projectId, onCompraSaved, compraEdit, onCancelEdit }) => {
   const { showToast } = useNotification();
+  const { getComprasSinFactura } = useOperaciones();
+  const [comprobanteFile, setComprobanteFile] = useState(null);
+  const [saving, setSaving] = useState(false);
 
-  const [formData, setFormData] = useState({
+  const initialFormState = {
     categoria: '',
     subcategorias: [''],
     proveedor: '',
@@ -24,8 +33,13 @@ const ComprasSinFacturaForm = ({ projectId, onCompraSaved, compraEdit, onCancelE
     pagoBolivares: '',
     modoPago: '',
     observaciones: '',
-    contrato: ''
-  })
+    contrato: '',
+    valuacion: '',
+    comprobante_url: '',
+    comprobante_nombre: ''
+  };
+
+  const [formData, setFormData] = useState(initialFormState)
 
   const [categorias, setCategorias] = useState([])
   const [modosPago, setModosPago] = useState([])
@@ -55,41 +69,18 @@ const ComprasSinFacturaForm = ({ projectId, onCompraSaved, compraEdit, onCancelE
   });
 
   useEffect(() => {
+    setComprobanteFile(null);
     if (compraEdit) {
       setFormData({
-        categoria: '',
-
-        proveedor: '',
-        tipoRif: 'J-',
-        rif: '',
-        direccion: '',
-        fechaCompra: '',
-        fechaRecibida: '',
-        numeroNotaEntrega: '',
+        ...initialFormState,
         ...compraEdit,
-        subcategorias: Array.isArray(compraEdit.subcategorias)
+        modoPago: compraEdit.modoPago || '',
+        subcategorias: Array.isArray(compraEdit.subcategorias) && compraEdit.subcategorias.length > 0
           ? compraEdit.subcategorias
           : (compraEdit.subcategoria ? [compraEdit.subcategoria] : [''])
       })
     } else {
-      setFormData({
-        categoria: '',
-        subcategorias: [''],
-        proveedor: '',
-        tipoRif: 'J-',
-        rif: '',
-        direccion: '',
-        fechaCompra: '',
-        fechaRecibida: '',
-        numeroNotaEntrega: '',
-        descripcion: '',
-        totalDolares: '',
-        tasaPago: '',
-        pagoBolivares: '',
-        modoPago: '',
-        observaciones: '',
-        contrato: ''
-      })
+      setFormData(initialFormState)
     }
   }, [compraEdit])
 
@@ -188,7 +179,7 @@ const ComprasSinFacturaForm = ({ projectId, onCompraSaved, compraEdit, onCancelE
 
   const handleProveedorChange = (e) => {
     const nombre = e.target.value
-    const proveedorExistente = proveedores.find(p => p.nombre.toLowerCase() === nombre.toLowerCase())
+    const proveedorExistente = proveedores.find(p => String(p.nombre || '').toLowerCase() === nombre.toLowerCase())
 
     if (proveedorExistente) {
       setFormData(prev => ({
@@ -308,113 +299,78 @@ const ComprasSinFacturaForm = ({ projectId, onCompraSaved, compraEdit, onCancelE
       return;
     }
 
+    setSaving(true);
     try {
       // 1. Guardar nuevas subcategorías si existen
-      const nuevasSubcategorias = formData.subcategorias.filter(sub => sub && sub.trim() !== '' && !availableSubcategorias.includes(sub));
+      const nuevasSubcategorias = formData.subcategorias.filter(sub => sub && String(sub).trim() !== '' && !availableSubcategorias.includes(sub));
 
       if (nuevasSubcategorias.length > 0) {
-        // Eliminar duplicados en las nuevas subcategorías
         const uniqueNuevas = [...new Set(nuevasSubcategorias)];
-
-        const subcategoriasInsert = uniqueNuevas.map(nombre => ({
-          nombre: nombre,
-        }));
-
+        const subcategoriasInsert = uniqueNuevas.map(nombre => ({ nombre }));
         const { error: subInsertError } = await supabase
           .from('subcategorias_compras')
           .insert(subcategoriasInsert);
 
         if (subInsertError) {
           console.error('Error al guardar nuevas subcategorías:', subInsertError);
-          showToast(`Error al guardar subcategorías: ${subInsertError.message}`, 'error');
         } else {
           setAvailableSubcategorias(prev => [...prev, ...uniqueNuevas].sort());
         }
       }
 
-      // Calcular nuevos totales para el proveedor
-      let newTotalFacturas = 0
-      let newTotalGastado = 0
-      let existingProvId = null;
+      // 2. Subir comprobante adjunto si se seleccionó uno nuevo
+      let comprobanteUrl = formData.comprobante_url || null;
+      let comprobanteNombre = formData.comprobante_nombre || null;
+      if (comprobanteFile) {
+        const uploaded = await uploadComprobanteFile(comprobanteFile, projectId, 'compras-sin-factura');
+        comprobanteUrl = uploaded.url;
+        comprobanteNombre = uploaded.nombre;
+      }
 
-      // Obtener datos actuales del proveedor si existe (GLOBAL)
+      // 3. Asegurar proveedor registrado en tabla proveedores (GLOBAL)
       let existingProvQuery = supabase
         .from('proveedores')
-        .select('id, total_facturas, total_gastado_dolares')
+        .select('id')
         .limit(1)
         .maybeSingle()
 
-      // Si tenemos RIF, buscamos por RIF (prioridad)
-      if (formData.rif && formData.rif.trim()) {
+      if (formData.rif && String(formData.rif).trim()) {
         existingProvQuery = existingProvQuery
           .eq('tiporif', formData.tipoRif)
           .eq('rif', formData.rif)
       } else {
-        // Si no hay RIF, buscamos por Nombre exacto para evitar colisión
         existingProvQuery = existingProvQuery
           .eq('nombre', formData.proveedor)
       }
 
       const { data: existingProv } = await existingProvQuery
 
-      if (existingProv) {
-        existingProvId = existingProv.id;
-        newTotalFacturas = existingProv.total_facturas || 0
-        newTotalGastado = existingProv.total_gastado_dolares || 0
-      }
-
-      // Si es una nueva compra (no edición), incrementar contadores
-      if (!compraEdit) {
-        newTotalFacturas += 1
-        newTotalGastado += (formData.totalDolares || 0)
-      }
-
-      // Datos del proveedor
       const proveedorData = {
         nombre: formData.proveedor,
         tiporif: formData.tipoRif,
         rif: formData.rif,
         direccion: formData.direccion,
-        total_facturas: newTotalFacturas,
-        total_gastado_dolares: newTotalGastado,
         updatedat: new Date().toISOString()
       }
 
-      // Si no existe, agregamos el projectId para la creación
-      if (!existingProvId) {
-        proveedorData.projectid = projectId
-      }
-
-      let provError;
-
-      if (existingProvId) {
-        // Actualizar existente (GLOBAL)
-        ({ error: provError } = await supabase
-          .from('proveedores')
-          .update(proveedorData)
-          .eq('id', existingProvId));
+      if (existingProv?.id) {
+        await supabase.from('proveedores').update(proveedorData).eq('id', existingProv.id);
       } else {
-        // Insertar nuevo
-        ({ error: provError } = await supabase
-          .from('proveedores')
-          .insert(proveedorData));
-      }
-
-      if (provError) {
-        console.error('Error al guardar proveedor:', provError)
-      } else {
-        // Recargar proveedores (Global)
-        const { data: newProvs } = await supabase
-          .from('proveedores')
-          .select('*')
-        if (newProvs) setProveedores(newProvs)
+        await supabase.from('proveedores').insert({
+          ...proveedorData,
+          projectid: projectId,
+          total_facturas: 0,
+          total_gastado_dolares: 0
+        });
       }
 
       const cleanedFormData = {
         ...formData,
         totalDolares: formData.totalDolares === '' ? 0 : formData.totalDolares,
         tasaPago: formData.tasaPago === '' ? 0 : formData.tasaPago,
-        pagoBolivares: formData.pagoBolivares === '' ? 0 : formData.pagoBolivares
+        pagoBolivares: formData.pagoBolivares === '' ? 0 : formData.pagoBolivares,
+        comprobante_url: comprobanteUrl,
+        comprobante_nombre: comprobanteNombre
       }
 
       delete cleanedFormData.id
@@ -422,16 +378,15 @@ const ComprasSinFacturaForm = ({ projectId, onCompraSaved, compraEdit, onCancelE
       delete cleanedFormData.updatedAt
       delete cleanedFormData.status
 
-      let data, error
+      let error
 
       if (compraEdit) {
-        ({ data, error } = await supabase
+        ({ error } = await supabase
           .from('compras_sin_factura')
           .update({ ...cleanedFormData, updatedAt: new Date().toISOString() })
           .eq('id', compraEdit.id))
       } else {
-        // Modo creación
-        ({ data, error } = await supabase
+        ({ error } = await supabase
           .from('compras_sin_factura')
           .insert({
             ...cleanedFormData,
@@ -443,28 +398,24 @@ const ComprasSinFacturaForm = ({ projectId, onCompraSaved, compraEdit, onCancelE
 
       if (error) throw error
 
+      // 4. Recalcular totales reales del proveedor y sincronizar OperacionesContext (Resumen)
+      await Promise.all([
+        recalculateProveedorTotals({
+          nombre: formData.proveedor,
+          tipoRif: formData.tipoRif,
+          rif: formData.rif
+        }),
+        getComprasSinFactura ? getComprasSinFactura() : Promise.resolve()
+      ]);
+
+      const { data: newProvs } = await supabase.from('proveedores').select('*')
+      if (newProvs) setProveedores(newProvs)
+
       onCompraSaved()
 
-      // Reset form solo si no estamos editando
       if (!compraEdit) {
-        setFormData({
-          categoria: '',
-          subcategorias: [''],
-          proveedor: '',
-          tipoRif: 'J-',
-          rif: '',
-          direccion: '',
-          fechaCompra: '',
-          fechaRecibida: '',
-          numeroNotaEntrega: '',
-          descripcion: '',
-          totalDolares: '',
-          tasaPago: '',
-          pagoBolivares: '',
-          modoPago: '',
-          observaciones: '',
-          contrato: ''
-        })
+        setFormData(initialFormState)
+        setComprobanteFile(null)
       }
 
       setFeedback({
@@ -481,6 +432,8 @@ const ComprasSinFacturaForm = ({ projectId, onCompraSaved, compraEdit, onCancelE
         title: 'Error',
         message: `Error al guardar la compra: ${error.message}. Por favor, intente nuevamente.`
       });
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -521,7 +474,7 @@ const ComprasSinFacturaForm = ({ projectId, onCompraSaved, compraEdit, onCancelE
               <div className="csf-input-group">
                 <select
                   name="categoria"
-                  value={formData.categoria}
+                  value={formData.categoria || ''}
                   onChange={handleInputChange}
                   required
                 >
@@ -588,7 +541,7 @@ const ComprasSinFacturaForm = ({ projectId, onCompraSaved, compraEdit, onCancelE
                   type="text"
                   list="proveedores-list"
                   name="proveedor"
-                  value={formData.proveedor}
+                  value={formData.proveedor || ''}
                   onChange={handleProveedorChange}
                   required
                   placeholder="Nombre del proveedor"
@@ -615,7 +568,7 @@ const ComprasSinFacturaForm = ({ projectId, onCompraSaved, compraEdit, onCancelE
               <div className="csf-rif-input">
                 <select
                   name="tipoRif"
-                  value={formData.tipoRif}
+                  value={formData.tipoRif || 'J-'}
                   onChange={handleInputChange}
                 >
                   {tiposRif.map(tipo => (
@@ -625,7 +578,7 @@ const ComprasSinFacturaForm = ({ projectId, onCompraSaved, compraEdit, onCancelE
                 <input
                   type="text"
                   name="rif"
-                  value={formData.rif}
+                  value={formData.rif || ''}
                   onChange={handleInputChange}
                   placeholder="Número de RIF (opcional)"
                 />
@@ -637,7 +590,7 @@ const ComprasSinFacturaForm = ({ projectId, onCompraSaved, compraEdit, onCancelE
               <input
                 type="text"
                 name="direccion"
-                value={formData.direccion}
+                value={formData.direccion || ''}
                 onChange={handleInputChange}
                 placeholder="Dirección del proveedor"
               />
@@ -653,7 +606,7 @@ const ComprasSinFacturaForm = ({ projectId, onCompraSaved, compraEdit, onCancelE
               <input
                 type="date"
                 name="fechaCompra"
-                value={formData.fechaCompra}
+                value={formData.fechaCompra || ''}
                 onChange={handleInputChange}
                 required
               />
@@ -664,7 +617,7 @@ const ComprasSinFacturaForm = ({ projectId, onCompraSaved, compraEdit, onCancelE
               <input
                 type="date"
                 name="fechaRecibida"
-                value={formData.fechaRecibida}
+                value={formData.fechaRecibida || ''}
                 onChange={handleInputChange}
               />
             </div>
@@ -674,7 +627,7 @@ const ComprasSinFacturaForm = ({ projectId, onCompraSaved, compraEdit, onCancelE
               <input
                 type="text"
                 name="numeroNotaEntrega"
-                value={formData.numeroNotaEntrega}
+                value={formData.numeroNotaEntrega || ''}
                 onChange={handleInputChange}
                 placeholder="Número de nota de entrega"
               />
@@ -684,7 +637,7 @@ const ComprasSinFacturaForm = ({ projectId, onCompraSaved, compraEdit, onCancelE
               <label>DESCRIPCIÓN COMPRA</label>
               <textarea
                 name="descripcion"
-                value={formData.descripcion}
+                value={formData.descripcion || ''}
                 onChange={handleInputChange}
                 rows="3"
                 placeholder="Descripción detallada de la compra"
@@ -695,7 +648,7 @@ const ComprasSinFacturaForm = ({ projectId, onCompraSaved, compraEdit, onCancelE
               <label>OBSERVACIONES</label>
               <textarea
                 name="observaciones"
-                value={formData.observaciones}
+                value={formData.observaciones || ''}
                 onChange={handleInputChange}
                 rows="2"
                 placeholder="Observaciones adicionales"
@@ -714,7 +667,7 @@ const ComprasSinFacturaForm = ({ projectId, onCompraSaved, compraEdit, onCancelE
                 step="0.01"
                 min="0.01"
                 name="tasaPago"
-                value={formData.tasaPago}
+                value={formData.tasaPago ?? ''}
                 onChange={handleInputChange}
                 placeholder="0.00"
                 required
@@ -727,7 +680,7 @@ const ComprasSinFacturaForm = ({ projectId, onCompraSaved, compraEdit, onCancelE
                 type="number"
                 step="0.01"
                 name="pagoBolivares"
-                value={formData.pagoBolivares}
+                value={formData.pagoBolivares ?? ''}
                 onChange={handleInputChange}
                 placeholder="0.00"
                 required
@@ -748,7 +701,7 @@ const ComprasSinFacturaForm = ({ projectId, onCompraSaved, compraEdit, onCancelE
               <div className="csf-input-with-button">
                 <select
                   name="modoPago"
-                  value={formData.modoPago.startsWith('Multi-Banco') ? 'Multi-Banco' : formData.modoPago}
+                  value={String(formData.modoPago || '').startsWith('Multi-Banco') ? 'Multi-Banco' : (formData.modoPago || '')}
                   onChange={handleModoPagoChange}
                 >
                   <option value="">Seleccionar modo de pago</option>
@@ -769,11 +722,11 @@ const ComprasSinFacturaForm = ({ projectId, onCompraSaved, compraEdit, onCancelE
                 </button>
               </div>
               {/* Vista previa de Multi-Banco */}
-              {formData.modoPago && formData.modoPago.startsWith('Multi-Banco') && (
+              {String(formData.modoPago || '').startsWith('Multi-Banco') && (
                 <div className="multi-banco-preview" style={{ marginTop: '10px', padding: '10px', backgroundColor: '#f8f9fa', borderRadius: '4px', border: '1px solid #e9ecef', fontSize: '0.9em' }}>
                   <strong style={{ display: 'block', marginBottom: '5px', color: '#495057' }}>Detalle de Pago:</strong>
                   <ul style={{ listStyle: 'none', padding: 0, margin: 0 }}>
-                    {formData.modoPago.replace('Multi-Banco: ', '').split(', ').map((item, index) => (
+                    {String(formData.modoPago || '').replace('Multi-Banco: ', '').split(', ').map((item, index) => (
                       <li key={index} style={{ marginBottom: '3px', display: 'flex', justifyContent: 'space-between' }}>
                         <span>{item.split(': ')[0]}</span>
                         <span style={{ fontWeight: '600' }}>{item.split(': ')[1]}</span>
@@ -789,19 +742,41 @@ const ComprasSinFacturaForm = ({ projectId, onCompraSaved, compraEdit, onCancelE
               <input
                 type="text"
                 name="contrato"
-                value={formData.contrato}
+                value={formData.contrato || ''}
                 onChange={handleInputChange}
                 placeholder="Referencia de contrato"
+              />
+            </div>
+
+            <div className="csf-form-group full-width">
+              <ComprobanteUploader
+                label="FOTO / PDF DE NOTA DE ENTREGA O COMPROBANTE"
+                existingUrl={formData.comprobante_url}
+                existingName={formData.comprobante_nombre}
+                selectedFile={comprobanteFile}
+                onFileSelect={(file) => setComprobanteFile(file)}
+                onRemove={() => {
+                  setComprobanteFile(null);
+                  setFormData((prev) => ({
+                    ...prev,
+                    comprobante_url: '',
+                    comprobante_nombre: ''
+                  }));
+                }}
               />
             </div>
           </div>
         </div>
 
         <div className="csf-form-actions">
-          <button type="submit" className="btn-primary">
-            {compraEdit ? 'Actualizar Compra' : 'Guardar Compra'}
+          <button type="submit" className="btn-primary" disabled={saving}>
+            {saving
+              ? 'Guardando...'
+              : compraEdit
+              ? 'Actualizar Compra'
+              : 'Guardar Compra'}
           </button>
-          <button type="button" className="btn-secondary" onClick={onCancelEdit}>
+          <button type="button" className="btn-secondary" onClick={onCancelEdit} disabled={saving}>
             Cancelar
           </button>
         </div>

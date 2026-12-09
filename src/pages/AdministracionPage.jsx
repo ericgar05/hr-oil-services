@@ -46,7 +46,7 @@ const AdministracionPage = () => {
             element={<PagosNominaMain />}
           />
           <Route
-            path="gastos-administrativos/compra-facturacion/*"
+            path="gastos-administrativos/compra-facturacion"
             element={<ComprasFacturacionMain projectId={projectId} />}
           />
           <Route
@@ -59,7 +59,7 @@ const AdministracionPage = () => {
           />
           <Route
             path="gastos-administrativos/compra-facturacion/configuraciones"
-            element={<Configuraciones projectId={projectId} />}
+            element={<Configuraciones projectId={projectId} isStandalone={true} />}
           />
           <Route
             path="gastos-administrativos/contrataciones-servicios"

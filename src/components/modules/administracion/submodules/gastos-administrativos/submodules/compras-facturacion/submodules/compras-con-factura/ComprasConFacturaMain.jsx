@@ -1,179 +1,197 @@
-import React, { useState, useContext } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { useProjects } from '../../../../../../../../../contexts/ProjectContext'
-import { AuthContext } from '../../../../../../../../../contexts/AuthContext'
-import ModuleDescription from '../../../../../../../_core/ModuleDescription/ModuleDescription'
-import FacturaForm from './components/FacturaForm'
-import FacturasList from './components/FacturasList'
-import ProveedoresList from './components/ProveedoresList'
-import { BackIcon, ClipBoardIcon, AddIcon, MultiUsersIcon, ConfigIcon, SearchIcons } from '../../../../../../../../../assets/icons/Icons'
-import './ComprasConFacturaMain.css'
+import React, { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useProjects } from "../../../../../../../../../contexts/ProjectContext";
+import ModuleDescription from "../../../../../../../_core/ModuleDescription/ModuleDescription";
+import FacturaForm from "./components/FacturaForm";
+import FacturasList from "./components/FacturasList";
+import ProveedoresList from "./components/ProveedoresList";
+import Configuraciones from "../../components/Configuraciones";
+import "./ComprasConFacturaMain.css";
+import "../../ComprasModern.css";
 
-import Configuraciones from '../../components/Configuraciones'
+const IconArrowLeft = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <line x1="19" y1="12" x2="5" y2="12"></line>
+    <polyline points="12 19 5 12 12 5"></polyline>
+  </svg>
+);
+
+const IconList = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+    <polyline points="14 2 14 8 20 8"></polyline>
+    <line x1="16" y1="13" x2="8" y2="13"></line>
+    <line x1="16" y1="17" x2="8" y2="17"></line>
+  </svg>
+);
+
+const IconPlus = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <line x1="12" y1="5" x2="12" y2="19"></line>
+    <line x1="5" y1="12" x2="19" y2="12"></line>
+  </svg>
+);
+
+const IconUsers = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+    <circle cx="9" cy="7" r="4"></circle>
+    <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+    <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+  </svg>
+);
+
+const IconSettings = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="12" cy="12" r="3"></circle>
+    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+  </svg>
+);
 
 const ComprasConFacturaMain = ({ projectId }) => {
-  const { selectedProject } = useProjects()
-  const { userData } = useContext(AuthContext)
+  const { selectedProject } = useProjects();
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState('lista-facturas')
-  const [facturaEdit, setFacturaEdit] = useState(null)
-  const [refreshData, setRefreshData] = useState(0)
-  
-  // Estados para filtros (Lifted State)
-  const [filtroCategoria, setFiltroCategoria] = useState('');
-  const [filtroProveedor, setFiltroProveedor] = useState('');
-  const [fechaInicio, setFechaInicio] = useState('');
-  const [fechaFin, setFechaFin] = useState('');
+  const [activeTab, setActiveTab] = useState("lista-facturas");
+  const [facturaEdit, setFacturaEdit] = useState(null);
+  const [refreshData, setRefreshData] = useState(0);
+  const [facturasCount, setFacturasCount] = useState(0);
+
+  // Filtros compartidos
+  const [filtroCategoria, setFiltroCategoria] = useState("");
+  const [filtroProveedor, setFiltroProveedor] = useState("");
+  const [fechaInicio, setFechaInicio] = useState("");
+  const [fechaFin, setFechaFin] = useState("");
   const [availableCategories, setAvailableCategories] = useState([]);
 
-  const isViewer = userData?.role === 'viewer'
-
   const handleFacturaSaved = () => {
-    setFacturaEdit(null)
-    setRefreshData(prev => prev + 1)
-    setActiveTab('lista-facturas')
-  }
-
-  const handleEditFactura = (factura) => {
-    setFacturaEdit(factura)
-    setActiveTab('nueva-factura')
-  }
-
-  const handleCancelEdit = () => {
-    setFacturaEdit(null)
-  }
-
-  const handleBack = () => {
-    navigate('../../gastos-administrativos/compra-facturacion'); // Ya es una ruta absoluta
+    setFacturaEdit(null);
+    setRefreshData((prev) => prev + 1);
+    setActiveTab("lista-facturas");
   };
 
-  console.log('🔄 ProjectId en ComprasFacturaMain:', projectId)
+  const handleEditFactura = (factura) => {
+    setFacturaEdit(factura);
+    setActiveTab("nueva-factura");
+  };
+
+  const handleCancelEdit = () => {
+    setFacturaEdit(null);
+    setActiveTab("lista-facturas");
+  };
+
+  const handleBack = () => {
+    navigate(
+      `/project/${selectedProject?.id || projectId}/administracion/gastos-administrativos/compra-facturacion`
+    );
+  };
+
+  const hasActiveFilters = Boolean(
+    filtroProveedor || filtroCategoria || fechaInicio || fechaFin
+  );
+
+  const clearFilters = () => {
+    setFiltroProveedor("");
+    setFiltroCategoria("");
+    setFechaInicio("");
+    setFechaFin("");
+  };
+
   return (
-    <div className="ccf-main-container">
-      <button className="ccf-back-button" onClick={handleBack}>
-        <BackIcon fill="white" style={{ width: '20px', height: '20px', marginRight: '5px' }} /> Volver a Compra & Facturación
-      </button>
+    <div className="compras-modern-main">
       <ModuleDescription
-        title="COMPRAS CON FACTURA"
-        description={`Gestión de compras formales con factura para el proyecto ${selectedProject?.name || ''}`}
+        title="Compras con Factura"
+        description={`Gestión fiscal de facturas, retenciones IVA/ISLR y comprobantes - ${
+          selectedProject?.name || ""
+        }`}
       />
 
-      <div className="ccf-mobile-dropdown">
-        <label htmlFor="mobile-tab-select" className="ccf-mobile-label">Ver:</label>
-        <select
-          id="mobile-tab-select"
-          className="ccf-mobile-select"
-          value={activeTab}
-          onChange={(e) => setActiveTab(e.target.value)}
-        >
-          <option value="lista-facturas">Lista de Facturas</option>
-          {!isViewer && (
-            <option value="nueva-factura">{facturaEdit ? 'Editar Factura' : 'Nueva Factura'}</option>
-          )}
-          <option value="proveedores">Proveedores y Retenciones</option>
-          {!isViewer && (
-            <option value="configuraciones">Configuraciones</option>
-          )}
-        </select>
-      </div>
-
-      <div className="ccf-tabs-container">
-        <button
-          className={`ccf-tab-btn ${activeTab === 'lista-facturas' ? 'active' : ''}`}
-          onClick={() => setActiveTab('lista-facturas')}
-        >
-          <span className="tab-icon"><ClipBoardIcon fill="white" style={{ width: '20px', height: '20px' }} /></span> Lista de Facturas
-        </button>
-        
-        {!isViewer && (
-          <button
-            className={`ccf-tab-btn ${activeTab === 'nueva-factura' ? 'active' : ''}`}
-            onClick={() => setActiveTab('nueva-factura')}
-          >
-            <span className="tab-icon"><AddIcon fill="white" style={{ width: '20px', height: '20px' }} /></span> {facturaEdit ? 'Editar Factura' : 'Nueva Factura'}
-          </button>
-        )}
-
-        <button
-          className={`ccf-tab-btn ${activeTab === 'proveedores' ? 'active' : ''}`}
-          onClick={() => setActiveTab('proveedores')}
-        >
-          <span className="tab-icon"><MultiUsersIcon fill="white" style={{ width: '20px', height: '20px' }} /></span> Proveedores y Retenciones
-        </button>
-        
-        {!isViewer && (
-          <button
-            className={`ccf-tab-btn ${activeTab === 'configuraciones' ? 'active' : ''}`}
-            onClick={() => setActiveTab('configuraciones')}
-          >
-            <span className="tab-icon"><ConfigIcon fill="white" style={{ width: '20px', height: '20px' }} /></span> Configuraciones
-          </button>
-        )}
-      </div>
-
-      {(activeTab === 'lista-facturas' || activeTab === 'proveedores') && (
-        <div className="ccf-filters-row">
-          <div className="ccf-search-wrapper">
-            <span className="search-icon"><SearchIcons fill="white" style={{ width: '16px', height: '16px' }} /></span>
+      {/* Barra de Filtros Moderna */}
+      {(activeTab === "lista-facturas" || activeTab === "proveedores") && (
+        <div className="compras-filters-card">
+          <div className="compras-search-input-wrap">
             <input
               type="text"
-              placeholder="Buscar proveedor, RIF..."
-              className="ccf-search-input"
+              placeholder={
+                activeTab === "proveedores"
+                  ? "Buscar proveedor o RIF..."
+                  : "Buscar proveedor, RIF o N° factura..."
+              }
+              className="compras-input"
               value={filtroProveedor}
               onChange={(e) => setFiltroProveedor(e.target.value)}
             />
           </div>
 
-          <select 
-            className="ccf-filter-select"
-            value={filtroCategoria}
-            onChange={(e) => setFiltroCategoria(e.target.value)}
-          >
-            <option value="">Todas las categorías</option>
-            {availableCategories.map(cat => (
-              <option key={cat} value={cat}>{cat}</option>
-            ))}
-          </select>
+          {activeTab === "lista-facturas" && (
+            <>
+              <select
+                className="compras-select"
+                value={filtroCategoria}
+                onChange={(e) => setFiltroCategoria(e.target.value)}
+              >
+                <option value="">Todas las categorías</option>
+                {availableCategories.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
 
-          <div className="ccf-date-wrapper">
-            <div className="ccf-date-field">
-              <label>Desde</label>
-              <input 
-                type="date" 
-                className="ccf-date-input" 
-                value={fechaInicio}
-                onChange={(e) => setFechaInicio(e.target.value)}
-              />
-            </div>
-            <div className="ccf-date-field">
-              <label>Hasta</label>
-              <input 
-                type="date" 
-                className="ccf-date-input" 
-                value={fechaFin}
-                onChange={(e) => setFechaFin(e.target.value)}
-              />
-            </div>
-          </div>
+              <div className="compras-dates-group">
+                <div className="compras-date-item">
+                  <label>Desde</label>
+                  <input
+                    type="date"
+                    className="compras-date-input"
+                    value={fechaInicio}
+                    onChange={(e) => setFechaInicio(e.target.value)}
+                  />
+                </div>
+                <div className="compras-date-item">
+                  <label>Hasta</label>
+                  <input
+                    type="date"
+                    className="compras-date-input"
+                    value={fechaFin}
+                    onChange={(e) => setFechaFin(e.target.value)}
+                  />
+                </div>
+              </div>
+            </>
+          )}
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              className="btn-clear-filters"
+              onClick={clearFilters}
+            >
+              Limpiar
+            </button>
+          )}
         </div>
       )}
 
-      <div className="ccf-content-area">
-        {activeTab === 'lista-facturas' && (
+      {/* Área de Contenido */}
+      <div className="compras-content-card">
+        {activeTab === "lista-facturas" && (
           <FacturasList
             projectId={projectId}
+            projectName={selectedProject?.name || ""}
             onEditFactura={handleEditFactura}
             refreshTrigger={refreshData}
             parentFilters={{
               filtroCategoria,
               filtroProveedor,
               fechaInicio,
-              fechaFin
+              fechaFin,
             }}
             onCategoriesLoaded={setAvailableCategories}
+            onCountChange={setFacturasCount}
           />
         )}
-        {activeTab === 'nueva-factura' && !isViewer && (
+
+        {activeTab === "nueva-factura" && (
           <FacturaForm
             projectId={projectId}
             onFacturaSaved={handleFacturaSaved}
@@ -181,18 +199,107 @@ const ComprasConFacturaMain = ({ projectId }) => {
             onCancelEdit={handleCancelEdit}
           />
         )}
-        {activeTab === 'proveedores' && (
+
+        {activeTab === "proveedores" && (
           <ProveedoresList
             projectId={projectId}
             refreshTrigger={refreshData}
+            parentFilters={{
+              filtroProveedor,
+            }}
           />
         )}
-        {activeTab === 'configuraciones' && !isViewer && (
+
+        {activeTab === "configuraciones" && (
           <Configuraciones projectId={projectId} />
         )}
       </div>
-    </div>
-  )
-}
 
-export default ComprasConFacturaMain
+      {/* Barra de Navegación Fija Inferior (PC y Móvil) */}
+      <nav className="compras-bottom-tabs-bar">
+        <button
+          type="button"
+          className="tab-btn tab-btn-back"
+          onClick={handleBack}
+          title="Volver a Compra & Facturación"
+        >
+          <div className="tab-icon-wrap">
+            <IconArrowLeft />
+          </div>
+          <span className="tab-label">
+            <span className="tab-label-desktop">Volver a Compras</span>
+            <span className="tab-label-mobile">Compras</span>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className={`tab-btn ${activeTab === "lista-facturas" ? "active" : ""}`}
+          onClick={() => {
+            setFacturaEdit(null);
+            setActiveTab("lista-facturas");
+          }}
+        >
+          <div className="tab-icon-wrap">
+            <IconList />
+            {facturasCount > 0 && (
+              <span className="tab-count-badge">{facturasCount}</span>
+            )}
+          </div>
+          <span className="tab-label">
+            <span className="tab-label-desktop">Lista de Facturas</span>
+            <span className="tab-label-mobile">Facturas</span>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className={`tab-btn ${activeTab === "nueva-factura" ? "active" : ""}`}
+          onClick={() => setActiveTab("nueva-factura")}
+        >
+          <div className="tab-icon-wrap">
+            <IconPlus />
+          </div>
+          <span className="tab-label">
+            <span className="tab-label-desktop">
+              {facturaEdit ? "Editar Factura" : "Nueva Factura"}
+            </span>
+            <span className="tab-label-mobile">
+              {facturaEdit ? "Editar" : "Nueva"}
+            </span>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className={`tab-btn ${activeTab === "proveedores" ? "active" : ""}`}
+          onClick={() => setActiveTab("proveedores")}
+        >
+          <div className="tab-icon-wrap">
+            <IconUsers />
+          </div>
+          <span className="tab-label">
+            <span className="tab-label-desktop">Proveedores y Ret.</span>
+            <span className="tab-label-mobile">Proveed.</span>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className={`tab-btn ${activeTab === "configuraciones" ? "active" : ""}`}
+          onClick={() => setActiveTab("configuraciones")}
+        >
+          <div className="tab-icon-wrap">
+            <IconSettings />
+          </div>
+          <span className="tab-label">
+            <span className="tab-label-desktop">Configuraciones</span>
+            <span className="tab-label-mobile">Config.</span>
+          </span>
+        </button>
+      </nav>
+    </div>
+  );
+};
+
+export default ComprasConFacturaMain;

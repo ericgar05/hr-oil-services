@@ -1,234 +1,148 @@
-// src/components/modules/administracion/submodules/gastos-administrativos/submodules/compra-facturacion/ComprasFacturacionMain.jsx
-import React, { useState, useEffect } from 'react'
-import { useNavigate, Routes, Route, useLocation } from 'react-router-dom'
-import ModuleDescription from '../../../../../_core/ModuleDescription/ModuleDescription'
-import { useProjects } from '../../../../../../../contexts/ProjectContext'
-import ComprasConFacturaMain from './submodules/compras-con-factura/ComprasConFacturaMain'
-import ComprasSinFacturaMain from './submodules/compras-sin-factura/ComprasSinFacturaMain'
-import Configuraciones from './components/Configuraciones'
-import supabase from '../../../../../../../api/supaBase'
-import './ComprasFacturacionMain.css'
-import { ClipBoardIcon, CartShoppingIcon, InfoIcon, ConfigIcon } from '../../../../../../../assets/icons/Icons'
-import Modal from '../../../../../../common/Modal/Modal'
+import React, { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
+import ModuleDescription from "../../../../../_core/ModuleDescription/ModuleDescription";
+import { useProjects } from "../../../../../../../contexts/ProjectContext";
+import supabase from "../../../../../../../api/supaBase";
+import {
+  ClipBoardIcon,
+  CartShoppingIcon,
+  InfoIcon,
+  ConfigIcon,
+  MultiUsersIcon,
+  SackDollarIcon,
+} from "../../../../../../../assets/icons/Icons";
+import Modal from "../../../../../../common/Modal/Modal";
+import "./ComprasFacturacionMain.css";
 
 const ComprasFacturacionMain = ({ projectId }) => {
-  const navigate = useNavigate()
-  const location = useLocation()
-  const { selectedProject } = useProjects()
-  const [activeSubmodule, setActiveSubmodule] = useState('compras-con-factura')
-  const [showInfoModal, setShowInfoModal] = useState(false)
+  const navigate = useNavigate();
+  const { selectedProject } = useProjects();
+  const [showInfoModal, setShowInfoModal] = useState(false);
   const [summaryData, setSummaryData] = useState({
     countFacturas: 0,
     countSinFactura: 0,
-    countProveedores: 0
-  })
-  const [loading, setLoading] = useState(false)
-
-  // Sincronizar activeSubmodule con la URL
-  useEffect(() => {
-    const path = location.pathname
-    if (path.includes('compras-con-factura')) {
-      setActiveSubmodule('compras-con-factura')
-    } else if (path.includes('compras-sin-factura')) {
-      setActiveSubmodule('compras-sin-factura')
-    } else if (path.includes('configuraciones')) {
-      setActiveSubmodule('configuraciones')
-    }
-  }, [location.pathname])
+    countProveedores: 0,
+    totalFacturasUSD: 0,
+    totalSinFacturaUSD: 0,
+  });
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     const fetchSummaryData = async () => {
-      if (!projectId) return
-
-      setLoading(true)
+      if (!projectId) return;
+      setLoading(true);
       try {
-        console.log('Fetching summary data for project:', projectId)
+        const [facturasRes, sinFacturaRes] = await Promise.all([
+          supabase
+            .from("facturas")
+            .select("id, tipoRif, rif, proveedor, totalPagarDolares")
+            .eq("projectId", projectId)
+            .neq("status", "deleted"),
+          supabase
+            .from("compras_sin_factura")
+            .select("id, tipoRif, rif, proveedor, totalDolares")
+            .eq("projectId", projectId)
+            .neq("status", "deleted"),
+        ]);
 
-        // CONSULTA CORREGIDA: Compras con factura - usando count() correctamente
-        const { data: facturasData, error: errorFacturas, count: countFacturas } = await supabase
-          .from('facturas')
-          .select('*', { count: 'exact' })
-          .eq('projectId', projectId) // Cambiado a projectId (snake_case)
-          .neq('status', 'deleted')
+        if (facturasRes.error) throw facturasRes.error;
+        if (sinFacturaRes.error) throw sinFacturaRes.error;
 
-        if (errorFacturas) {
-          console.error('Error fetching facturas:', errorFacturas)
-          // Intentar con projectId (camelCase) si projectId falla
-          const { data: facturasDataAlt, error: errorFacturasAlt, count: countFacturasAlt } = await supabase
-            .from('facturas')
-            .select('*', { count: 'exact' })
-            .eq('projectId', projectId)
-            .neq('status', 'deleted')
+        const facturasRows = facturasRes.data || [];
+        const sinFacturaRows = sinFacturaRes.data || [];
 
-          if (errorFacturasAlt) {
-            throw errorFacturasAlt
-          }
-          console.log('Facturas count (camelCase):', countFacturasAlt)
-        }
-
-        // CONSULTA CORREGIDA: Compras sin factura
-        const { data: sinFacturaData, error: errorSinFactura, count: countSinFactura } = await supabase
-          .from('compras_sin_factura')
-          .select('*', { count: 'exact' })
-          .eq('projectId', projectId)
-          .neq('status', 'deleted')
-
-        if (errorSinFactura) {
-          console.error('Error fetching compras sin factura:', errorSinFactura)
-          // Intentar con projectId (camelCase)
-          const { data: sinFacturaDataAlt, error: errorSinFacturaAlt, count: countSinFacturaAlt } = await supabase
-            .from('compras_sin_factura')
-            .select('*', { count: 'exact' })
-            .eq('projectId', projectId)
-            .neq('status', 'deleted')
-
-          if (errorSinFacturaAlt) {
-            throw errorSinFacturaAlt
-          }
-          console.log('Compras sin factura count (camelCase):', countSinFacturaAlt)
-        }
-
-        // CONSULTA CORREGIDA: Proveedores únicos - método más simple
-        const { data: facturasProv, error: errorFacturasProv } = await supabase
-          .from('facturas')
-          .select('tipoRif, rif') // Cambiado a snake_case
-          .eq('projectId', projectId)
-          .neq('status', 'deleted')
-
-        if (errorFacturasProv) {
-          console.error('Error fetching proveedores facturas:', errorFacturasProv)
-          // Intentar con camelCase
-          const { data: facturasProvAlt, error: errorFacturasProvAlt } = await supabase
-            .from('facturas')
-            .select('tipoRif, rif')
-            .eq('projectId', projectId)
-            .neq('status', 'deleted')
-
-          if (errorFacturasProvAlt) {
-            throw errorFacturasProvAlt
-          }
-        }
-
-        const { data: sinFacturaProv, error: errorSinFacturaProv } = await supabase
-          .from('compras_sin_factura')
-          .select('tipoRif, rif') // Cambiado a snake_case
-          .eq('projectId', projectId)
-          .neq('status', 'deleted')
-
-        if (errorSinFacturaProv) {
-          console.error('Error fetching proveedores sin factura:', errorSinFacturaProv)
-          // Intentar con camelCase
-          const { data: sinFacturaProvAlt, error: errorSinFacturaProvAlt } = await supabase
-            .from('compras_sin_factura')
-            .select('tipoRif, rif')
-            .eq('projectId', projectId)
-            .neq('status', 'deleted')
-
-          if (errorSinFacturaProvAlt) {
-            throw errorSinFacturaProvAlt
-          }
-        }
-
-        // Usar datos alternativos si los originales fallaron
-        const facturasFinal = facturasData || facturasDataAlt
-        const sinFacturaFinal = sinFacturaData || sinFacturaDataAlt
-        const facturasProvFinal = facturasProv || facturasProvAlt
-        const sinFacturaProvFinal = sinFacturaProv || sinFacturaProvAlt
-
-        // Calcular totales financieros
-        const totalFacturasUSD = facturasFinal?.reduce((sum, item) => sum + (Number(item.totalPagarDolares) || 0), 0) || 0;
-        const totalSinFacturaUSD = sinFacturaFinal?.reduce((sum, item) => sum + (Number(item.totalDolares) || 0), 0) || 0;
+        const totalFacturasUSD = facturasRows.reduce(
+          (sum, item) => sum + (Number(item.totalPagarDolares) || 0),
+          0
+        );
+        const totalSinFacturaUSD = sinFacturaRows.reduce(
+          (sum, item) => sum + (Number(item.totalDolares) || 0),
+          0
+        );
 
         const proveedores = new Set([
-          ...(facturasProvFinal || []).map(f => `${f.tipoRif || f.tipoRif}${f.rif}`),
-          ...(sinFacturaProvFinal || []).map(c => `${c.tipoRif || c.tipoRif}${c.rif}`)
-        ])
+          ...facturasRows.map((f) => `${f.tipoRif || ""}${f.rif || f.proveedor || ""}`),
+          ...sinFacturaRows.map((c) => `${c.tipoRif || ""}${c.rif || c.proveedor || ""}`),
+        ]);
 
         setSummaryData({
-          countFacturas: facturasFinal?.length || 0,
-          countSinFactura: sinFacturaFinal?.length || 0,
+          countFacturas: facturasRows.length,
+          countSinFactura: sinFacturaRows.length,
           countProveedores: proveedores.size,
           totalFacturasUSD,
-          totalSinFacturaUSD
-        })
-
+          totalSinFacturaUSD,
+        });
       } catch (error) {
-        console.error('Error fetching summary data:', error)
-        // En caso de error, establecer valores por defecto
-        setSummaryData({
-          countFacturas: 0,
-          countSinFactura: 0,
-          countProveedores: 0,
-          totalFacturasUSD: 0,
-          totalSinFacturaUSD: 0
-        })
+        console.error("Error fetching summary data:", error);
       } finally {
-        setLoading(false)
+        setLoading(false);
       }
-    }
+    };
 
-    fetchSummaryData()
-  }, [projectId])
+    fetchSummaryData();
+  }, [projectId]);
 
   const submodules = [
     {
-      id: 'compras-con-factura',
-      title: 'Compras con Factura',
-      description: 'Registro y control de compras con factura formal, cálculo de retenciones',
+      id: "compras-con-factura",
+      title: "Compras con Factura",
+      description:
+        "Registro fiscal, cálculo de IVA/ISLR con Unidad Tributaria, comprobantes y retenciones",
       icon: <ClipBoardIcon />,
-      path: 'compras-con-factura'
+      path: "compras-con-factura",
+      badge: `${summaryData.countFacturas} registros`,
+      amount: summaryData.totalFacturasUSD,
     },
     {
-      id: 'compras-sin-factura',
-      title: 'Compras sin Factura',
-      description: 'Registro de compras informales y gastos menores',
+      id: "compras-sin-factura",
+      title: "Compras sin Factura",
+      description:
+        "Control de gastos menores, notas de entrega, comprobantes y pagos Multi-Banco",
       icon: <CartShoppingIcon />,
-      path: 'compras-sin-factura'
+      path: "compras-sin-factura",
+      badge: `${summaryData.countSinFactura} registros`,
+      amount: summaryData.totalSinFacturaUSD,
     },
     {
-      id: 'configuraciones',
-      title: 'Configuraciones',
-      description: 'Gestión de categorías, subcategorías y proveedores',
+      id: "configuraciones",
+      title: "Configuraciones y U.T.",
+      description:
+        "Unidad Tributaria oficial vigente, categorías, subcategorías y proveedores globales",
       icon: <ConfigIcon />,
-      path: 'configuraciones'
-    }
-  ]
+      path: "configuraciones",
+      badge: `${summaryData.countProveedores} proveedores`,
+      amount: null,
+    },
+  ];
 
-  const handleCardClick = (path) => {
-    console.log('Navegando a:', path)
-    setActiveSubmodule(path)
-    navigate(path)
-  }
+  const granTotalUSD =
+    (summaryData.totalFacturasUSD || 0) + (summaryData.totalSinFacturaUSD || 0);
 
-  const handleBack = () => {
-    navigate('..') // Volver a Gastos Administrativos
-  }
-
-  const handleSubmoduleChange = (submoduleId) => {
-    setActiveSubmodule(submoduleId)
-    navigate(submoduleId)
-  }
-
-  // Protección: No renderizar nada si no hay un proyecto seleccionado
   if (!projectId) {
     return (
       <div className="compras-facturacion-main">
         <ModuleDescription title="COMPRA & FACTURACIÓN" />
         <p>Por favor, seleccione un proyecto para gestionar las compras y facturas.</p>
       </div>
-    )
+    );
   }
 
-  // Si hay una ruta específica activa, mostrar el submodule correspondiente
   return (
     <div className="compras-facturacion-main">
-      <button className="back-button" onClick={handleBack}>
+      <button
+        className="cf-back-button"
+        onClick={() =>
+          navigate(`/project/${projectId}/administracion/gastos-administrativos`)
+        }
+      >
         ← Volver a Gastos Administrativos
       </button>
 
       <ModuleDescription
-        title="COMPRA & FACTURACIÓN"
-        description={`Gestión integral de compras y facturación del proyecto ${selectedProject?.name || ''}`}
+        title="Compra & Facturación"
+        description={`Gestión integral de compras fiscales, gastos menores y retenciones - ${
+          selectedProject?.name || ""
+        }`}
         action={
           <button
             className="btn-info-circle"
@@ -240,55 +154,128 @@ const ComprasFacturacionMain = ({ projectId }) => {
         }
       />
 
+      {/* Tarjeta de Identidad del Módulo */}
+      <div className="cf-identity-card">
+        <div className="cf-identity-content">
+          <div className="cf-identity-tags">
+            <span className="cf-tag primary">GASTOS ADMINISTRATIVOS</span>
+            <span className="cf-tag neutral">
+              Proyecto: <strong>{selectedProject?.name || ""}</strong>
+            </span>
+          </div>
+          <h3 className="cf-identity-title">Consolidado de Compras</h3>
+          <p className="cf-identity-sub">
+            {loading
+              ? "Actualizando estadísticas..."
+              : `${summaryData.countFacturas + summaryData.countSinFactura} operaciones registradas con ${summaryData.countProveedores} proveedor(es) activos`}
+          </p>
+        </div>
+
+        <div className="cf-grand-total-pill">
+          <span className="cf-pill-label">Gran Total Acumulado</span>
+          <span className="cf-pill-value">
+            ${granTotalUSD.toLocaleString("en-US", {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            })}
+          </span>
+        </div>
+      </div>
+
+      {/* KPIs Ejecutivos */}
+      <div className="cf-kpi-grid">
+        <div className="cf-kpi-card">
+          <div className="cf-kpi-icon primary">
+            <ClipBoardIcon width={22} height={22} />
+          </div>
+          <div className="cf-kpi-body">
+            <span className="cf-kpi-label">Con Factura ({summaryData.countFacturas})</span>
+            <strong className="cf-kpi-value">
+              ${summaryData.totalFacturasUSD.toLocaleString("en-US", {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              })}
+            </strong>
+          </div>
+        </div>
+
+        <div className="cf-kpi-card">
+          <div className="cf-kpi-icon info">
+            <CartShoppingIcon width={22} height={22} />
+          </div>
+          <div className="cf-kpi-body">
+            <span className="cf-kpi-label">Sin Factura ({summaryData.countSinFactura})</span>
+            <strong className="cf-kpi-value">
+              ${summaryData.totalSinFacturaUSD.toLocaleString("en-US", {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              })}
+            </strong>
+          </div>
+        </div>
+
+        <div className="cf-kpi-card">
+          <div className="cf-kpi-icon purple">
+            <MultiUsersIcon width={22} height={22} />
+          </div>
+          <div className="cf-kpi-body">
+            <span className="cf-kpi-label">Proveedores Activos</span>
+            <strong className="cf-kpi-value">{summaryData.countProveedores}</strong>
+          </div>
+        </div>
+
+        <div className="cf-kpi-card">
+          <div className="cf-kpi-icon success">
+            <SackDollarIcon width={22} height={22} />
+          </div>
+          <div className="cf-kpi-body">
+            <span className="cf-kpi-label">Gran Total USD</span>
+            <strong className="cf-kpi-value text-green">
+              ${granTotalUSD.toLocaleString("en-US", {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              })}
+            </strong>
+          </div>
+        </div>
+      </div>
+
+      {/* Tarjetas de Acceso a Submódulos */}
       <div className="compras-facturacion-grid">
-        {submodules.map(submodule => (
+        {submodules.map((submodule) => (
           <div
             key={submodule.id}
             className="compras-facturacion-card"
-            onClick={() => handleCardClick(submodule.path)}
+            onClick={() =>
+              navigate(
+                `/project/${projectId}/administracion/gastos-administrativos/compra-facturacion/${submodule.path}`
+              )
+            }
           >
-            <div className="compras-card-icon">{submodule.icon}</div>
+            <div className="cf-card-top">
+              <div className="compras-card-icon">{submodule.icon}</div>
+              <span className="cf-card-badge">{submodule.badge}</span>
+            </div>
             <div className="compras-card-content">
               <h3>{submodule.title}</h3>
               <p>{submodule.description}</p>
-              <div className="compras-card-footer">
-                <small>Proyecto: {selectedProject?.name || ''}</small>
-                <span className="card-arrow">→</span>
-              </div>
+            </div>
+            <div className="compras-card-footer">
+              {submodule.amount !== null ? (
+                <strong className="cf-card-amount">
+                  ${" "}
+                  {submodule.amount.toLocaleString("en-US", {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}
+                </strong>
+              ) : (
+                <small>Parámetros fiscales y catálogos</small>
+              )}
+              <span className="card-arrow">Ingresar →</span>
             </div>
           </div>
         ))}
-      </div>
-
-      {/* Información adicional */}
-      <div className="compras-info-section">
-        <div className="info-card">
-          <h4>📊 Resumen de Compras {loading && '(Cargando...)'}</h4>
-          <div className="info-stats">
-            <div className="stat-item">
-              <span className="stat-label">Compras con Factura:</span>
-              <div className="stat-content-wrapper">
-                <span className="stat-value">{summaryData.countFacturas}</span>
-                <span className="stat-subvalue">Total: $ {(summaryData.totalFacturasUSD || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-              </div>
-            </div>
-            <div className="stat-item">
-              <span className="stat-label">Compras sin Factura:</span>
-              <div className="stat-content-wrapper">
-                <span className="stat-value">{summaryData.countSinFactura}</span>
-                <span className="stat-subvalue">Total: $ {(summaryData.totalSinFacturaUSD || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-              </div>
-            </div>
-            <div className="stat-item">
-              <span className="stat-label">Proveedores Registrados:</span>
-              <span className="stat-value">{summaryData.countProveedores}</span>
-            </div>
-            <div className="stat-item total-highlight">
-              <span className="stat-label">Gran Total:</span>
-              <span className="stat-value big-total">$ {((summaryData.totalFacturasUSD || 0) + (summaryData.totalSinFacturaUSD || 0)).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-            </div>
-          </div>
-        </div>
       </div>
 
       <Modal
@@ -297,25 +284,20 @@ const ComprasFacturacionMain = ({ projectId }) => {
         title="Información del Módulo"
       >
         <div className="modal-info-content">
-          <p>Este módulo permite la gestión integral de todas las compras y gastos del proyecto.</p>
-
-          <h3>Funcionalidades Principales:</h3>
+          <p>
+            Este módulo centraliza las compras fiscales y gastos operativos del proyecto.
+          </p>
+          <h3>Capacidades Activas:</h3>
           <ul className="info-list">
-            <li><strong>Compras con Factura:</strong> Registro de compras formales, cálculo automático de retenciones (IVA, ISLR) y gestión de proveedores.</li>
-            <li><strong>Compras sin Factura:</strong> Control de gastos menores, caja chica y compras informales.</li>
-          </ul>
-
-          <h3>Características:</h3>
-          <ul className="info-list">
-            <li>✅ Conversión automática de divisas (Bs/USD)</li>
-            <li>✅ Reportes detallados por tipo de gasto</li>
-            <li>✅ Almacenamiento digital de comprobantes</li>
-            <li>✅ Control de estatus de facturas</li>
+            <li>Cálculo automático de IVA (16%), retenciones IVA/ISLR y Unidad Tributaria persistente.</li>
+            <li>Adjunto digital de fotos o PDFs de comprobantes en cada compra o factura.</li>
+            <li>Exportación directa a Excel (.xlsx) respetando los filtros aplicados.</li>
+            <li>Sincronización inmediata con el Resumen Ejecutivo del proyecto.</li>
           </ul>
         </div>
       </Modal>
     </div>
-  )
-}
+  );
+};
 
-export default ComprasFacturacionMain
+export default ComprasFacturacionMain;

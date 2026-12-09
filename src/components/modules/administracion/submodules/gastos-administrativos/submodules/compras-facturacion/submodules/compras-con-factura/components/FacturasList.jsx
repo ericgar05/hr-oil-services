@@ -1,25 +1,29 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import supabase from "../../../../../../../../../../api/supaBase";
 import { useNotification } from "../../../../../../../../../../contexts/NotificationContext";
+import { useOperaciones } from "../../../../../../../../../../contexts/OperacionesContext";
 import FeedbackModal from "../../../../../../../../../common/FeedbackModal/FeedbackModal";
 import FacturaDetailsModal from "./FacturaDetailsModal";
 import {
-  ClipBoardIcon,
-  SackDollarIcon,
-} from "../../../../../../../../../../assets/icons/Icons";
+  exportFacturasToExcel,
+  recalculateProveedorTotals,
+} from "../../../utils/comprasHelpers";
+import { SackDollarIcon } from "../../../../../../../../../../assets/icons/Icons";
 
 const FacturasList = ({
   projectId,
+  projectName = "",
   onEditFactura,
+  refreshTrigger,
   parentFilters,
   onCategoriesLoaded,
+  onCountChange,
 }) => {
   const { showToast } = useNotification();
+  const { getFacturas } = useOperaciones();
   const [facturas, setFacturas] = useState([]);
-  const [filtroProveedor, setFiltroProveedor] = useState("");
-  const [filtroCategoria, setFiltroCategoria] = useState("");
-  const [fechaInicio, setFechaInicio] = useState("");
-  const [fechaFin, setFechaFin] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [viewFactura, setViewFactura] = useState(null);
   const [feedback, setFeedback] = useState({
     isOpen: false,
     type: "success",
@@ -27,39 +31,29 @@ const FacturasList = ({
     message: "",
   });
 
-  const [viewFactura, setViewFactura] = useState(null);
-
-  const formatCurrency = (amount) => {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: "USD",
-    }).format(amount);
-  };
-
-  const formatCurrencyBs = (amount) => {
-    return new Intl.NumberFormat("es-VE", {
-      style: "currency",
-      currency: "VES",
-    }).format(amount);
-  };
-
   const cargarFacturas = async () => {
+    if (!projectId) return;
+    setLoading(true);
     try {
       const { data, error } = await supabase
         .from("facturas")
         .select("*")
         .eq("projectId", projectId)
-        .neq("status", "deleted");
+        .neq("status", "deleted")
+        .order("fechaFactura", { ascending: false });
       if (error) throw error;
-      setFacturas(data || []);
+      const rows = data || [];
+      setFacturas(rows);
 
-      // Populate parent categories if callback provided
-      if (data && onCategoriesLoaded) {
-        const uniqueCats = [...new Set(data.map((f) => f.categoria))];
+      if (onCountChange) onCountChange(rows.length);
+      if (onCategoriesLoaded) {
+        const uniqueCats = [...new Set(rows.map((f) => f.categoria).filter(Boolean))].sort();
         onCategoriesLoaded(uniqueCats);
       }
     } catch (error) {
       console.error("Error cargando facturas:", error);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -67,52 +61,73 @@ const FacturasList = ({
     if (projectId) {
       cargarFacturas();
     }
-  }, [projectId]);
+  }, [projectId, refreshTrigger]);
 
-  const facturasFiltradas = facturas.filter((factura) => {
-    // Use parent filters if provided, otherwise use local state
-    const activeFilters = parentFilters || {
-      filtroCategoria,
-      filtroProveedor,
-      fechaInicio,
-      fechaFin,
-    };
-
+  const facturasFiltradas = useMemo(() => {
     const {
-      filtroCategoria: cat,
-      filtroProveedor: prov,
-      fechaInicio: start,
-      fechaFin: end,
-    } = activeFilters;
+      filtroCategoria = "",
+      filtroProveedor = "",
+      fechaInicio = "",
+      fechaFin = "",
+    } = parentFilters || {};
 
-    const cumpleProveedor =
-      !prov ||
-      factura.proveedor.toLowerCase().includes(prov.toLowerCase()) ||
-      factura.rif.includes(prov);
-    const cumpleCategoria = !cat || factura.categoria === cat;
-    const cumpleFechaInicio = !start || factura.fechaFactura >= start;
-    const cumpleFechaFin = !end || factura.fechaFactura <= end;
+    return facturas.filter((factura) => {
+      const q = String(filtroProveedor || "").toLowerCase().trim();
+      const cumpleProveedor =
+        !q ||
+        String(factura.proveedor || "").toLowerCase().includes(q) ||
+        String(factura.rif || "").toLowerCase().includes(q) ||
+        String(factura.numeroFactura || "").toLowerCase().includes(q);
+      const cumpleCategoria = !filtroCategoria || factura.categoria === filtroCategoria;
+      const cumpleFechaInicio = !fechaInicio || (factura.fechaFactura && factura.fechaFactura >= fechaInicio);
+      const cumpleFechaFin = !fechaFin || (factura.fechaFactura && factura.fechaFactura <= fechaFin);
+      return cumpleProveedor && cumpleCategoria && cumpleFechaInicio && cumpleFechaFin;
+    });
+  }, [facturas, parentFilters]);
 
-    return (
-      cumpleProveedor && cumpleCategoria && cumpleFechaInicio && cumpleFechaFin
+  const totals = useMemo(() => {
+    const totalUSD = facturasFiltradas.reduce(
+      (sum, f) => sum + (Number(f.totalPagarDolares) || 0),
+      0
     );
-  });
+    const totalBs = facturasFiltradas.reduce(
+      (sum, f) => sum + (Number(f.totalPagar) || 0),
+      0
+    );
+    const retencionesPendientes = facturasFiltradas.reduce(
+      (sum, f) =>
+        sum +
+        (Number(f.retencionIvaPendiente) || 0) +
+        (Number(f.retencionIslrPendiente) || 0),
+      0
+    );
+    return { totalUSD, totalBs, retencionesPendientes };
+  }, [facturasFiltradas]);
 
-  const categoriasUnicas = [...new Set(facturas.map((f) => f.categoria))];
+  const handleDelete = async (factura) => {
+    const targetId = typeof factura === "object" ? factura.id : factura;
+    const targetObj = typeof factura === "object" ? factura : facturas.find((f) => f.id === targetId);
 
-  const handleCloseFeedback = () => {
-    setFeedback((prev) => ({ ...prev, isOpen: false }));
-  };
-
-  const handleDelete = async (facturaId) => {
-    if (window.confirm("¿Está seguro de que desea eliminar esta factura?")) {
+    if (window.confirm(`¿Está seguro de eliminar la factura ${targetObj?.numeroFactura || ""}?`)) {
       try {
         const { error } = await supabase
           .from("facturas")
           .update({ status: "deleted" })
-          .eq("id", facturaId);
+          .eq("id", targetId);
         if (error) throw error;
-        cargarFacturas(); // Recargar la lista
+
+        await Promise.all([
+          targetObj
+            ? recalculateProveedorTotals({
+                nombre: targetObj.proveedor,
+                tipoRif: targetObj.tipoRif,
+                rif: targetObj.rif,
+              })
+            : Promise.resolve(),
+          getFacturas ? getFacturas() : Promise.resolve(),
+        ]);
+
+        await cargarFacturas();
         setFeedback({
           isOpen: true,
           type: "success",
@@ -131,436 +146,363 @@ const FacturasList = ({
     }
   };
 
-  // Función para formatear subcategorías
+  const handleExportExcel = () => {
+    if (facturasFiltradas.length === 0) {
+      showToast("No hay facturas filtradas para exportar.", "warning");
+      return;
+    }
+    exportFacturasToExcel(facturasFiltradas, projectName);
+    showToast(`Exportadas ${facturasFiltradas.length} factura(s) a Excel.`, "success");
+  };
+
   const formatSubcategorias = (factura) => {
     if (Array.isArray(factura.subcategorias)) {
-      const subcategoriasFiltradas = factura.subcategorias.filter(
-        (sub) => sub && sub.trim() !== "",
-      );
-      return subcategoriasFiltradas.length > 0
-        ? subcategoriasFiltradas.join(", ")
-        : "-";
+      const subs = factura.subcategorias
+        .map((s) => (s == null ? "" : String(s).trim()))
+        .filter(Boolean);
+      return subs.length > 0 ? subs.join(", ") : "-";
     }
-    return factura.subcategoria || "-";
+    if (typeof factura.subcategorias === "string" && factura.subcategorias.trim()) {
+      return factura.subcategorias.trim();
+    }
+    return factura.subcategoria ? String(factura.subcategoria) : "-";
   };
 
-  // Función corregida para calcular retenciones - usa los campos específicos de la factura
-  const calcularRetenciones = (factura) => {
-    // Usar los campos específicos que ya vienen calculados en la factura
-    const retencionIvaPendiente = factura.retencionIvaPendiente || 0;
-    const retencionIslrPendiente = factura.retencionIslrPendiente || 0;
-    const retencionIvaCobrada = factura.retencionIvaCobrada || 0;
-    const retencionIslrCobrada = factura.retencionIslrCobrada || 0;
-
-    return {
-      retencionIvaPendiente,
-      retencionIslrPendiente,
-      retencionIvaCobrada,
-      retencionIslrCobrada,
-      totalPendiente: retencionIvaPendiente + retencionIslrPendiente,
-      totalCobrado: retencionIvaCobrada + retencionIslrCobrada,
-    };
-  };
-
-  const getEstadoRetenciones = (factura) => {
-    const retenciones = calcularRetenciones(factura);
-
-    if (retenciones.totalPendiente === 0) {
-      return (
-        <div className="ccf-retenciones-detalle">
-          <div className="ccf-retencion-item">
-            <span className="ccf-estado-bueno">Al día</span>
-          </div>
-          {(retenciones.retencionIvaCobrada > 0 ||
-            retenciones.retencionIslrCobrada > 0) && (
-            <>
-              {retenciones.retencionIvaCobrada > 0 && (
-                <div className="ccf-retencion-item">
-                  <small className="ccf-estado-bueno">
-                    IVA: Bs {retenciones.retencionIvaCobrada.toFixed(2)}
-                  </small>
-                </div>
-              )}
-              {retenciones.retencionIslrCobrada > 0 && (
-                <div className="ccf-retencion-item">
-                  <small className="ccf-estado-bueno">
-                    ISLR: Bs {retenciones.retencionIslrCobrada.toFixed(2)}
-                  </small>
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      );
-    } else {
-      return (
-        <div className="ccf-retenciones-detalle">
-          <div className="ccf-retencion-item">
-            <span className="ccf-estado-pendiente">Pendiente</span>
-          </div>
-
-          {/* Mostrar retenciones pendientes */}
-          {retenciones.retencionIvaPendiente > 0 && (
-            <div className="ccf-retencion-item">
-              <small className="ccf-estado-pendiente">
-                IVA: Bs {retenciones.retencionIvaPendiente.toFixed(2)}
-              </small>
-            </div>
-          )}
-          {retenciones.retencionIslrPendiente > 0 && (
-            <div className="ccf-retencion-item">
-              <small className="ccf-estado-pendiente">
-                ISLR: Bs {retenciones.retencionIslrPendiente.toFixed(2)}
-              </small>
-            </div>
-          )}
-
-          {/* Mostrar retenciones ya cobradas (si las hay) */}
-          {(retenciones.retencionIvaCobrada > 0 ||
-            retenciones.retencionIslrCobrada > 0) && (
-            <>
-              <div className="ccf-retencion-item ccf-separador">
-                <small className="ccf-estado-bueno">Pagado:</small>
-              </div>
-              {retenciones.retencionIvaCobrada > 0 && (
-                <div className="retencion-item">
-                  <small className="estado-bueno">
-                    IVA: Bs {retenciones.retencionIvaCobrada.toFixed(2)}
-                  </small>
-                </div>
-              )}
-              {retenciones.retencionIslrCobrada > 0 && (
-                <div className="retencion-item">
-                  <small className="estado-bueno">
-                    ISLR: Bs {retenciones.retencionIslrCobrada.toFixed(2)}
-                  </small>
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      );
-    }
+  const getRetencionStatus = (factura) => {
+    const pendIva = Number(factura.retencionIvaPendiente) || 0;
+    const pendIslr = Number(factura.retencionIslrPendiente) || 0;
+    const totalPend = pendIva + pendIslr;
+    return { pendIva, pendIslr, totalPend, isPending: totalPend > 0 };
   };
 
   return (
     <div className="ccf-facturas-list">
-      <div className="ccf-section-header">
-        <h3>Lista de Facturas</h3>
-
-        {!parentFilters && (
-          <div className="filtros">
-            <select
-              value={filtroCategoria}
-              onChange={(e) => setFiltroCategoria(e.target.value)}
-              className="ccf-filter-select"
-            >
-              <option value="">Todas las categorías</option>
-              {categoriasUnicas.map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat}
-                </option>
-              ))}
-            </select>
-
-            <input
-              type="text"
-              placeholder="Buscar por proveedor o RIF..."
-              value={filtroProveedor}
-              onChange={(e) => setFiltroProveedor(e.target.value)}
-              className="ccf-search-input"
-            />
-            <label htmlFor="fechaInicio" style={{ color: "red" }}>
-              Desde
-            </label>
-            <input
-              type="date"
-              placeholder="Fecha inicio"
-              value={fechaInicio}
-              onChange={(e) => setFechaInicio(e.target.value)}
-              className="ccf-date-input"
-            />
-            <label htmlFor="fechaFin" style={{ color: "red" }}>
-              Hasta
-            </label>
-            <input
-              type="date"
-              placeholder="Fecha fin"
-              value={fechaFin}
-              onChange={(e) => setFechaFin(e.target.value)}
-              className="ccf-date-input"
-            />
+      {/* KPIs + Botón Exportar Excel */}
+      <div className="compras-list-kpi-bar">
+        <div className="compras-kpi-cards">
+          <div className="compras-kpi-mini">
+            <span className="compras-kpi-label">Facturas</span>
+            <strong className="compras-kpi-val">{facturasFiltradas.length}</strong>
           </div>
-        )}
-      </div>
-
-      {facturasFiltradas.length === 0 ? (
-        <div className="no-data">
-          <p>No hay facturas para mostrar</p>
-        </div>
-      ) : (
-        <>
-          <div className="list-summary-card">
-            <div className="list-card-icon-wrapper">
-              <SackDollarIcon />
-              <span className="list-card-label">TOTAL DÓLARES</span>
-            </div>
-            <strong className="list-card-value">
+          <div className="compras-kpi-mini highlight">
+            <span className="compras-kpi-label">Total a Pagar ($)</span>
+            <strong className="compras-kpi-val text-green">
               ${" "}
-              {facturasFiltradas
-                .reduce((sum, item) => sum + (item.totalPagarDolares || 0), 0)
-                .toLocaleString("en-US", {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                })}
+              {totals.totalUSD.toLocaleString("en-US", {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              })}
             </strong>
           </div>
+          <div className="compras-kpi-mini">
+            <span className="compras-kpi-label">Total a Pagar (Bs)</span>
+            <strong className="compras-kpi-val">
+              Bs.{" "}
+              {totals.totalBs.toLocaleString("es-VE", {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              })}
+            </strong>
+          </div>
+          <div className="compras-kpi-mini">
+            <span className="compras-kpi-label">Ret. Pendientes</span>
+            <strong
+              className={`compras-kpi-val ${
+                totals.retencionesPendientes > 0 ? "text-amber" : "text-green"
+              }`}
+            >
+              Bs.{" "}
+              {totals.retencionesPendientes.toLocaleString("es-VE", {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2,
+              })}
+            </strong>
+          </div>
+        </div>
 
-          <div className="ccf-facturas-table">
-            {/* Mobile View - Cards */}
-            <div className="mobile-facturas-list">
-              {facturasFiltradas.map((factura) => {
-                const initials = factura.proveedor
-                  ? factura.proveedor
-                      .split(" ")
-                      .map((n) => n[0])
-                      .join("")
-                      .substring(0, 2)
-                      .toUpperCase()
-                  : "?";
+        <button
+          type="button"
+          className="btn-export-excel"
+          onClick={handleExportExcel}
+          disabled={facturasFiltradas.length === 0}
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          Exportar Excel
+        </button>
+      </div>
 
-                return (
-                  <div className="mobile-factura-card" key={factura.id}>
-                    {/* Header */}
-                    <div className="card-header-dark">
-                      <div className="provider-avatar">
-                        <span>{initials}</span>
-                      </div>
-                      <div className="provider-info">
-                        <h4>{factura.proveedor}</h4>
-                        <span className="provider-rif">
-                          <i className="fa-regular fa-user"></i>{" "}
-                          {factura.tipoRif}
-                          {factura.rif}
-                        </span>
-                      </div>
-                      <div className="valuacion-tag">
-                        {factura.valuacion || "SIN VALUACIÓN"}
-                      </div>
+      {loading ? (
+        <div className="no-data">
+          <p>Cargando facturas...</p>
+        </div>
+      ) : facturasFiltradas.length === 0 ? (
+        <div className="no-data">
+          <p>No hay facturas para mostrar con los filtros actuales.</p>
+        </div>
+      ) : (
+        <div className="ccf-facturas-table">
+          {/* Vista Móvil - Tarjetas Modernas */}
+          <div className="mobile-facturas-list">
+            {facturasFiltradas.map((factura) => {
+              const provName = String(factura.proveedor || "");
+              const initials = provName
+                ? provName
+                    .split(" ")
+                    .filter(Boolean)
+                    .map((n) => n[0])
+                    .join("")
+                    .substring(0, 2)
+                    .toUpperCase()
+                : "?";
+              const ret = getRetencionStatus(factura);
+
+              return (
+                <div className="mobile-factura-card" key={factura.id}>
+                  <div className="card-header-dark">
+                    <div className="provider-avatar">
+                      <span>{initials}</span>
                     </div>
-
-                    {/* Body */}
-                    <div className="card-body-white">
-                      <div className="status-row">
-                        <div className="date-info">
-                          <i className="fa-regular fa-calendar"></i>
-                          <div className="date-text">
-                            <span className="label">FECHA</span>
-                            <span className="value">
-                              {factura.fechaFactura}
-                            </span>
-                          </div>
-                        </div>
-                        <span className="category-pill">
-                          <i className="fa-solid fa-truck-fast"></i>{" "}
-                          {factura.categoria}
-                        </span>
-                      </div>
-
-                      <div className="details-box">
-                        <div className="details-header">
-                          <i className="fa-regular fa-file-lines"></i> DETALLE
-                          DEL SERVICIO
-                        </div>
-                        <p className="details-text">
-                          {factura.descripcion || "Sin descripción"}
-                        </p>
-                        <div className="subcategory-text">
-                          Subcategoría:{" "}
-                          <strong>{formatSubcategorias(factura)}</strong>
-                        </div>
-                      </div>
-
-                      <div className="card-footer-row">
-                        <div className="rate-info">
-                          <span className="label">TASA</span>
-                          <span className="value">
-                            Bs. {factura.tasaPago?.toFixed(2) || "0.00"}
-                          </span>
-                        </div>
-                        <div className="total-box-green">
-                          <span className="label">TOTAL A PAGAR</span>
-                          <div
-                            style={{
-                              display: "flex",
-                              flexDirection: "column",
-                              alignItems: "flex-end",
-                              gap: "0",
-                            }}
-                          >
-                            <span
-                              className="value"
-                              style={{ lineHeight: "1.2" }}
-                            >
-                              ${" "}
-                              {factura.totalPagarDolares?.toLocaleString(
-                                "en-US",
-                                {
-                                  minimumFractionDigits: 2,
-                                  maximumFractionDigits: 2,
-                                },
-                              ) || "0.00"}
-                            </span>
-                            <span
-                              style={{
-                                fontSize: "0.7rem",
-                                color: "#166534",
-                                fontWeight: "500",
-                              }}
-                            >
-                              ~ Bs.{" "}
-                              {factura.totalPagar?.toLocaleString("es-VE", {
-                                minimumFractionDigits: 2,
-                                maximumFractionDigits: 2,
-                              })}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="card-actions-bottom">
-                        <button
-                          className="btn-details-link"
-                          onClick={() => setViewFactura(factura)}
-                        >
-                          Ver detalles completos{" "}
-                          <i className="fa-solid fa-chevron-right"></i>
-                        </button>
-                      </div>
+                    <div className="provider-info">
+                      <h4>{factura.proveedor}</h4>
+                      <span className="provider-rif">
+                        {factura.tipoRif}
+                        {factura.rif} • Fact. {factura.numeroFactura || "S/N"}
+                      </span>
+                    </div>
+                    <div className="valuacion-tag">
+                      {factura.valuacion || "SIN VAL."}
                     </div>
                   </div>
-                );
-              })}
-            </div>
 
-            {/* Desktop View - Table */}
-            <div className="desktop-facturas-table">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Fecha Factura</th>
-                    <th>Fecha Recibida</th>
-                    <th>Proveedor</th>
-                    <th>RIF</th>
-                    <th>N° Factura</th>
-                    <th>N° Control</th>
-                    <th>Descripción</th>
-                    <th>Categoría</th>
-                    <th>Tasa de Pago (Bs/$)</th>
-                    <th>Subcategorías</th>
-                    <th>Total a Pagar (Bs)</th>
-                    <th>Total a Pagar ($)</th>
-                    <th>Pagado (Bs)</th>
-                    <th>Pagado ($)</th>
-                    <th>Método Pago</th>
-                    <th>Retenciones</th>
-                    <th>Observaciones</th>
-                    <th>Valuación</th>
-                    <th>Acciones</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {facturasFiltradas.map((factura, index) => (
+                  <div className="card-body-white">
+                    <div className="status-row">
+                      <span className="date-pill-modern">{factura.fechaFactura}</span>
+                      <div className="badges-right-group">
+                        <span className={`ret-pill ${ret.isPending ? "pending" : "ok"}`}>
+                          {ret.isPending ? "Ret. Pendiente" : "Al día"}
+                        </span>
+                        {factura.comprobante_url && (
+                          <span className="adjunto-pill" title="Tiene comprobante adjunto">
+                            📎 Foto
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="details-box">
+                      <div className="details-cat-row">
+                        <span className="category-pill">{factura.categoria}</span>
+                        <span className="subcategory-text">
+                          {formatSubcategorias(factura)}
+                        </span>
+                      </div>
+                      <p className="details-text">
+                        {factura.descripcion || "Sin descripción"}
+                      </p>
+                    </div>
+
+                    <div className="card-footer-row">
+                      <div className="rate-info">
+                        <span className="label">TASA</span>
+                        <span className="value">
+                          Bs. {Number(factura.tasaPago || 0).toFixed(2)}
+                        </span>
+                      </div>
+                      <div className="total-box-green">
+                        <span className="label">TOTAL A PAGAR</span>
+                        <span className="value">
+                          ${" "}
+                          {Number(factura.totalPagarDolares || 0).toLocaleString("en-US", {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2,
+                          })}
+                        </span>
+                        <span className="sub-bs">
+                          Bs.{" "}
+                          {Number(factura.totalPagar || 0).toLocaleString("es-VE", {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2,
+                          })}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="mobile-card-actions-bar">
+                      <button
+                        type="button"
+                        className="m-act-btn detail"
+                        onClick={() => setViewFactura(factura)}
+                      >
+                        Ver Detalle
+                      </button>
+                      <button
+                        type="button"
+                        className="m-act-btn edit"
+                        onClick={() => onEditFactura(factura)}
+                      >
+                        Editar
+                      </button>
+                      <button
+                        type="button"
+                        className="m-act-btn delete"
+                        onClick={() => handleDelete(factura)}
+                      >
+                        Eliminar
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Vista Desktop - Tabla Compacta Profesional */}
+          <div className="desktop-facturas-table">
+            <table>
+              <thead>
+                <tr>
+                  <th>Fecha</th>
+                  <th>Proveedor / RIF</th>
+                  <th>Factura / Val.</th>
+                  <th>Categoría</th>
+                  <th>Total a Pagar</th>
+                  <th>Pagado</th>
+                  <th>Retenciones</th>
+                  <th>Adjunto</th>
+                  <th style={{ textAlign: "right" }}>Acciones</th>
+                </tr>
+              </thead>
+              <tbody>
+                {facturasFiltradas.map((factura) => {
+                  const ret = getRetencionStatus(factura);
+                  return (
                     <tr key={factura.id}>
-                      <td>{factura.fechaFactura}</td>
-                      <td>{factura.fechaRecibida || "-"}</td>
-                      <td>{factura.proveedor}</td>
                       <td>
-                        {factura.tipoRif}
-                        {factura.rif}
-                      </td>
-                      <td>{factura.numeroFactura}</td>
-                      <td>{factura.numeroControl || "-"}</td>
-                      <td>{factura.descripcion || "-"}</td>
-                      <td>{factura.categoria}</td>
-                      <td>
-                        {factura.tasaPago?.toLocaleString("en-US", {
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2,
-                        }) || "0.00"}
-                      </td>
-                      <td>{formatSubcategorias(factura)}</td>
-                      <td>
-                        Bs{" "}
-                        {factura.totalPagar?.toLocaleString("en-US", {
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2,
-                        }) || "0.00"}
+                        <div className="cell-stack">
+                          <strong>{factura.fechaFactura}</strong>
+                          {factura.fechaRecibida && (
+                            <small>Rec: {factura.fechaRecibida}</small>
+                          )}
+                        </div>
                       </td>
                       <td>
-                        ${" "}
-                        {factura.totalPagarDolares?.toLocaleString("en-US", {
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2,
-                        }) || "0.00"}
+                        <div className="cell-stack">
+                          <strong>{factura.proveedor}</strong>
+                          <small>
+                            {factura.tipoRif}
+                            {factura.rif}
+                          </small>
+                        </div>
                       </td>
                       <td>
-                        Bs{" "}
-                        {factura.montoPagado?.toLocaleString("en-US", {
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2,
-                        }) || "0.00"}
+                        <div className="cell-stack">
+                          <strong>{factura.numeroFactura || "-"}</strong>
+                          <small>{factura.valuacion || "Sin valuación"}</small>
+                        </div>
                       </td>
                       <td>
-                        ${" "}
-                        {factura.pagadoDolares?.toLocaleString("en-US", {
-                          minimumFractionDigits: 2,
-                          maximumFractionDigits: 2,
-                        }) || "0.00"}
+                        <div className="cell-stack">
+                          <span className="table-cat-badge">{factura.categoria}</span>
+                          <small>{formatSubcategorias(factura)}</small>
+                        </div>
                       </td>
-                      <td>{factura.modoPago || "-"}</td>
-                      <td className="ccf-retenciones-cell">
-                        {getEstadoRetenciones(factura)}
+                      <td>
+                        <div className="cell-stack">
+                          <strong className="amount-usd-cell">
+                            ${" "}
+                            {Number(factura.totalPagarDolares || 0).toLocaleString("en-US", {
+                              minimumFractionDigits: 2,
+                              maximumFractionDigits: 2,
+                            })}
+                          </strong>
+                          <small>
+                            Bs.{" "}
+                            {Number(factura.totalPagar || 0).toLocaleString("es-VE", {
+                              minimumFractionDigits: 2,
+                              maximumFractionDigits: 2,
+                            })}
+                          </small>
+                        </div>
                       </td>
-                      <td className="ccf-observaciones-cell">
-                        {factura.observaciones ? (
-                          <div className="ccf-observaciones-tooltip">
-                            <span className="ccf-observaciones-icon">📝</span>
-                            <div className="ccf-observaciones-content">
-                              {factura.observaciones}
-                            </div>
-                          </div>
+                      <td>
+                        <div className="cell-stack">
+                          <strong>
+                            ${" "}
+                            {Number(factura.pagadoDolares || 0).toLocaleString("en-US", {
+                              minimumFractionDigits: 2,
+                              maximumFractionDigits: 2,
+                            })}
+                          </strong>
+                          <small>{factura.modoPago || "-"}</small>
+                        </div>
+                      </td>
+                      <td>
+                        <div className="cell-stack">
+                          <span className={`ret-pill ${ret.isPending ? "pending" : "ok"}`}>
+                            {ret.isPending ? "Pendiente" : "Al día"}
+                          </span>
+                          {ret.isPending && (
+                            <small>Bs. {ret.totalPend.toFixed(2)}</small>
+                          )}
+                        </div>
+                      </td>
+                      <td>
+                        {factura.comprobante_url ? (
+                          <a
+                            href={factura.comprobante_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="adjunto-link-pill"
+                            title={factura.comprobante_nombre || "Ver comprobante"}
+                          >
+                            📎 Ver
+                          </a>
                         ) : (
-                          "-"
+                          <span className="text-muted-dash">—</span>
                         )}
                       </td>
-                      <td>{factura.valuacion || "-"}</td>
                       <td>
-                        <button
-                          className="ccf-btn-edit"
-                          onClick={() => onEditFactura(factura)}
-                        >
-                          Editar
-                        </button>
-                        <button
-                          className="ccf-btn-delete"
-                          onClick={() => handleDelete(factura.id)}
-                        >
-                          Eliminar
-                        </button>
+                        <div className="table-actions-row">
+                          <button
+                            type="button"
+                            className="t-act-btn view"
+                            onClick={() => setViewFactura(factura)}
+                            title="Ver detalle completo"
+                          >
+                            Detalle
+                          </button>
+                          <button
+                            type="button"
+                            className="t-act-btn edit"
+                            onClick={() => onEditFactura(factura)}
+                          >
+                            Editar
+                          </button>
+                          <button
+                            type="button"
+                            className="t-act-btn delete"
+                            onClick={() => handleDelete(factura)}
+                          >
+                            Eliminar
+                          </button>
+                        </div>
                       </td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
-        </>
+        </div>
       )}
 
       <FeedbackModal
         isOpen={feedback.isOpen}
-        onClose={handleCloseFeedback}
+        onClose={() => setFeedback((prev) => ({ ...prev, isOpen: false }))}
         type={feedback.type}
         title={feedback.title}
         message={feedback.message}
@@ -571,6 +513,7 @@ const FacturasList = ({
         onClose={() => setViewFactura(null)}
         factura={viewFactura}
         onEdit={onEditFactura}
+        onDelete={handleDelete}
       />
     </div>
   );

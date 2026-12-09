@@ -1,5 +1,6 @@
 // src/components/modules/administracion/submodules/gastos-administrativos/submodules/compra-facturacion/submodules/compras-con-factura/components/RetencionesCalculator.jsx
 import React, { useState, useEffect, useCallback } from 'react'
+import { fetchUnidadTributaria, DEFAULT_UNIDAD_TRIBUTARIA } from '../../../utils/comprasHelpers'
 
 const RetencionesCalculator = ({ formData, onRetencionesChange }) => {
   const [retenciones, setRetenciones] = useState({
@@ -16,10 +17,29 @@ const RetencionesCalculator = ({ formData, onRetencionesChange }) => {
     retencionIvaPendiente: 0,
     retencionIslrPendiente: 0,
     retencionIvaCobrada: 0,
-    retencionIslrCobrada: 0
+    retencionIslrCobrada: 0,
+    unidadTributaria: DEFAULT_UNIDAD_TRIBUTARIA
   })
 
-  const [unidadTributaria, setUnidadTributaria] = useState(43)
+  const [unidadTributaria, setUnidadTributaria] = useState(
+    Number(formData?.unidadTributaria) || DEFAULT_UNIDAD_TRIBUTARIA
+  )
+
+  // Cargar Unidad Tributaria vigente desde Supabase para nuevas facturas
+  useEffect(() => {
+    let active = true;
+    if (!formData?.id) {
+      fetchUnidadTributaria().then(({ valor }) => {
+        if (active && valor > 0) {
+          setUnidadTributaria(valor);
+          setRetenciones((prev) => ({ ...prev, unidadTributaria: valor }));
+        }
+      });
+    }
+    return () => {
+      active = false;
+    };
+  }, [formData?.id]);
 
   const conceptosNaturales = [
     { concepto: 'HONORARIOS PROFESIONALES', porcentaje: 3 },
@@ -162,14 +182,16 @@ const RetencionesCalculator = ({ formData, onRetencionesChange }) => {
       retencionIvaPendiente,
       retencionIslrPendiente,
       retencionIvaCobrada,
-      retencionIslrCobrada
+      retencionIslrCobrada,
+      unidadTributaria
     }
   }, [formData?.iva, formData?.tipoRif, formData?.baseImponible, formData?.subTotalPagar, formData?.tasaPago, unidadTributaria])
 
   // Efecto para sincronizar el estado interno con formData cuando se carga una factura para editar
   useEffect(() => {
     if (formData?.id) {
-      // Cargar TODOS los valores de retenciones desde formData para modo edición
+      const utFactura = Number(formData.unidadTributaria) || DEFAULT_UNIDAD_TRIBUTARIA;
+      setUnidadTributaria(utFactura);
       setRetenciones({
         retencionIva: formData.retencionIva || '',
         conceptoIslr: formData.conceptoIslr || '',
@@ -184,7 +206,8 @@ const RetencionesCalculator = ({ formData, onRetencionesChange }) => {
         retencionIvaPendiente: formData.retencionIvaPendiente || 0,
         retencionIslrPendiente: formData.retencionIslrPendiente || 0,
         retencionIvaCobrada: formData.retencionIvaCobrada || 0,
-        retencionIslrCobrada: formData.retencionIslrCobrada || 0
+        retencionIslrCobrada: formData.retencionIslrCobrada || 0,
+        unidadTributaria: utFactura
       })
     }
   }, [formData?.id])
@@ -328,6 +351,11 @@ const RetencionesCalculator = ({ formData, onRetencionesChange }) => {
               value={unidadTributaria}
               onChange={(e) => handleUnidadTributariaChange(e.target.value)}
             />
+            <small className="ccf-field-hint">
+              {esPersonaNatural
+                ? `Aplica sustraendo P. Natural (83,33 U.T. = Bs ${(83.3333 * (unidadTributaria || 0)).toFixed(2)})`
+                : 'Se guarda como referencia fiscal (P. Jurídica calcula % directo)'}
+            </small>
           </div>
 
           {/* Detalle de retenciones por tipo */}

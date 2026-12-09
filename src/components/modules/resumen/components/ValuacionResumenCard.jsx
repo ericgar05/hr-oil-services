@@ -16,6 +16,8 @@ import "./ValuacionResumenCard.css";
 
 const ValuacionResumenCard = ({
   valuacion,
+  valuationIndex = 1,
+  valuationsInYearCount = null,
   mainCurrency,
   budgetTotalUSD,
   cumulativeProgressUSD,
@@ -59,8 +61,13 @@ const ValuacionResumenCard = ({
   }, [valuacion.projectId, allPagos, allPagosContratistas, getPagosByProject, getPagosContratistasByProject]);
 
   useEffect(() => {
+    if (valuationsInYearCount !== null && valuationsInYearCount !== undefined) {
+      setSeniatAmount(valuationsInYearCount > 0 ? 60000 / valuationsInYearCount : 0);
+      return;
+    }
+
     const calculateSeniatAmount = async () => {
-      if (!valuacion.periodoInicio) return;
+      if (!valuacion.periodoInicio || !valuacion.projectId) return;
 
       const date = new Date(valuacion.periodoInicio);
       const year = date.getFullYear();
@@ -72,6 +79,7 @@ const ValuacionResumenCard = ({
         const { count, error } = await supabase
           .from("valuations")
           .select("*", { count: "exact", head: true })
+          .eq("project_id", valuacion.projectId)
           .gte("period_start", startOfYear)
           .lte("period_start", endOfYear);
 
@@ -88,7 +96,7 @@ const ValuacionResumenCard = ({
     };
 
     calculateSeniatAmount();
-  }, [valuacion.periodoInicio]);
+  }, [valuacion.periodoInicio, valuacion.projectId, valuationsInYearCount]);
 
   if (!valuacion) {
     return (
@@ -189,7 +197,7 @@ const ValuacionResumenCard = ({
   // Procesar facturas (compras con factura)
   facturasValuacion.forEach((factura) => {
     const categoria = factura.categoria || "Sin Categoría";
-    const monto = Number(factura.totalPagarDolares) || 0;
+    const monto = Number(factura.totalPagarDolares ?? factura.pagadoDolares ?? 0);
 
     if (!gastosPorCategoria[categoria]) {
       gastosPorCategoria[categoria] = {
@@ -222,7 +230,7 @@ const ValuacionResumenCard = ({
 
   // Calculate totals
   const totalComprasConFacturaUSD = facturasValuacion.reduce(
-    (acc, curr) => acc + (Number(curr.totalPagarDolares) || 0),
+    (acc, curr) => acc + Number(curr.totalPagarDolares ?? curr.pagadoDolares ?? 0),
     0
   );
 
@@ -353,13 +361,7 @@ const ValuacionResumenCard = ({
                   PROMEDIO DE AVANCE / VALUACION
                 </span>
                 <span className="valuacion-card-value-main">
-                  {(
-                    (numero_valuacion.match(/\d+/)
-                      ? porcentajeEjecutado /
-                      parseInt(numero_valuacion.match(/\d+/)[0], 10)
-                      : 0) || 0
-                  ).toFixed(2)}
-                  %
+                  {(valuationIndex > 0 ? porcentajeEjecutado / valuationIndex : 0).toFixed(2)}%
                 </span>
                 <span className="valuacion-card-value-secondary">
                   Promedio por valuación
