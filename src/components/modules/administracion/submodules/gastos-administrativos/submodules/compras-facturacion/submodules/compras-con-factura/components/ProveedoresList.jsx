@@ -1,11 +1,13 @@
 import { useState, useEffect } from 'react'
 import supabase from '../../../../../../../../../../api/supaBase'
 import { useNotification } from '../../../../../../../../../../contexts/NotificationContext'
+import { useOperaciones } from '../../../../../../../../../../contexts/OperacionesContext'
 import { MultiUsersIcon, CheckCircleIcon, AlertTriangleIcon, SackDollarIcon } from '../../../../../../../../../../assets/icons/Icons'
 import './ProveedoresList.css'
 
-const ProveedoresList = ({ projectId, refreshTrigger }) => {
+const ProveedoresList = ({ projectId, refreshTrigger, parentFilters }) => {
   const { showToast } = useNotification();
+  const { getFacturas } = useOperaciones();
   const [facturas, setFacturas] = useState([])
   const [proveedores, setProveedores] = useState([])
   const [allProveedores, setAllProveedores] = useState([])
@@ -14,6 +16,10 @@ const ProveedoresList = ({ projectId, refreshTrigger }) => {
   const [proveedorSeleccionado, setProveedorSeleccionado] = useState(null)
   const [mostrarModalPago, setMostrarModalPago] = useState(false)
   const [pagosTemp, setPagosTemp] = useState({})
+
+  const activeSearch = parentFilters?.filtroProveedor !== undefined
+    ? parentFilters.filtroProveedor
+    : filtroProveedor;
 
   useEffect(() => {
     cargarFacturas()
@@ -165,13 +171,28 @@ const ProveedoresList = ({ projectId, refreshTrigger }) => {
   }
 
   const proveedoresFiltrados = proveedores.filter(proveedor => {
-    const cumpleNombre = proveedor.proveedor.toLowerCase().includes(filtroProveedor.toLowerCase()) ||
-      (proveedor.rif && proveedor.rif.includes(filtroProveedor))
+    const q = String(activeSearch || '').toLowerCase().trim()
+    const cumpleNombre = !q ||
+      String(proveedor.proveedor || '').toLowerCase().includes(q) ||
+      String(proveedor.rif || '').toLowerCase().includes(q)
 
     const cumpleEstado = filtroEstado === 'todos' || proveedor.estadoRetenciones === filtroEstado
 
     return cumpleNombre && cumpleEstado
   })
+
+  const getInitials = (name) => {
+    const clean = String(name || '').trim()
+    return clean
+      ? clean
+          .split(' ')
+          .filter(Boolean)
+          .map((n) => n[0])
+          .join('')
+          .substring(0, 2)
+          .toUpperCase()
+      : '?'
+  }
 
   const getEstadoBadge = (estado) => {
     if (estado === 'al-dia') {
@@ -300,6 +321,7 @@ const ProveedoresList = ({ projectId, refreshTrigger }) => {
 
       showToast('Pagos de retenciones procesados exitosamente', 'success')
       cargarFacturas()
+      if (getFacturas) getFacturas()
       setMostrarModalPago(false)
       setProveedorSeleccionado(null)
     } catch (error) {
@@ -312,10 +334,9 @@ const ProveedoresList = ({ projectId, refreshTrigger }) => {
     <div className="proveedores-list">
       <div className="section-header-proveedores">
         <h3>Proveedores y Retenciones</h3>
-        <div className="filtros" style={{ display: 'flex', gap: '10px' }}>
+        <div className="filtros">
           <select
-            className="search-input"
-            style={{ width: 'auto', minWidth: '150px' }}
+            className="prov-status-select"
             value={filtroEstado}
             onChange={(e) => setFiltroEstado(e.target.value)}
           >
@@ -323,13 +344,15 @@ const ProveedoresList = ({ projectId, refreshTrigger }) => {
             <option value="pendiente">Pendientes</option>
             <option value="al-dia">Al Día</option>
           </select>
-          <input
-            type="text"
-            placeholder="Buscar por proveedor o RIF..."
-            value={filtroProveedor}
-            onChange={(e) => setFiltroProveedor(e.target.value)}
-            className="search-input"
-          />
+          {!parentFilters && (
+            <input
+              type="text"
+              placeholder="Buscar por proveedor o RIF..."
+              value={filtroProveedor}
+              onChange={(e) => setFiltroProveedor(e.target.value)}
+              className="prov-search-input"
+            />
+          )}
         </div>
       </div>
 
@@ -393,128 +416,158 @@ const ProveedoresList = ({ projectId, refreshTrigger }) => {
         {proveedoresFiltrados.map((proveedor, index) => (
           <div key={index} className="proveedor-card">
             <div className="proveedor-header">
-              <div className="proveedor-info-main">
-                <h4>{proveedor.proveedor}</h4>
-                <span className="rif">{proveedor.tipoRif}{proveedor.rif}</span>
+              <div className="prov-header-left">
+                <div className="prov-avatar-modern">{getInitials(proveedor.proveedor)}</div>
+                <div className="proveedor-info-main">
+                  <h4>{proveedor.proveedor}</h4>
+                  <span className="rif">
+                    {proveedor.tipoRif}{proveedor.rif || 'N/A'}
+                  </span>
+                </div>
               </div>
               <div className="proveedor-actions">
+                <span className="prov-facturas-count">
+                  {proveedor.facturas.length === 1
+                    ? '1 factura'
+                    : `${proveedor.facturas.length} facturas`}
+                </span>
                 {getEstadoBadge(proveedor.estadoRetenciones)}
-                {proveedor.estadoRetenciones === 'pendiente' && (
-                  <button
-                    className="btn-pagar"
-                    onClick={() => handleMarcarPago(proveedor)}
-                  >
-                    Marcar Pago
-                  </button>
-                )}
               </div>
             </div>
 
+            {proveedor.estadoRetenciones === 'pendiente' && (
+              <div className="prov-pay-banner">
+                <span>Retenciones pendientes por cobrar</span>
+                <button
+                  type="button"
+                  className="btn-pagar"
+                  onClick={() => handleMarcarPago(proveedor)}
+                >
+                  Marcar Pago
+                </button>
+              </div>
+            )}
+
             <div className="proveedor-info">
               <p><strong>Dirección:</strong> {proveedor.direccion || 'No especificada'}</p>
-              <p><strong>Total Facturas:</strong> {proveedor.facturas.length}</p>
               <p><strong>Tipo:</strong> {proveedor.tipoRif === 'V-' || proveedor.tipoRif === 'E-' ? 'Persona Natural' : 'Persona Jurídica'}</p>
             </div>
 
             {proveedor.facturas && proveedor.facturas.length > 0 ? (
-              <>
+              <div className="prov-card-sections">
+                {/* Totales en Dólares */}
                 <div className="proveedor-totales">
-                  <h5>Totales en Bolívares</h5>
-
-                  <div className="total-item">
-                    <span>Base Imponible:</span>
-                    <span>Bs {(Number(proveedor.totalBaseImponible) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                  </div>
-
-                  <div className="total-item">
-                    <span>Excento:</span>
-                    <span>Bs {(Number(proveedor.totalExcento) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                  </div>
-
-                  <div className="total-item">
-                    <span>IVA:</span>
-                    <span>Bs {(Number(proveedor.totalIva) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                  </div>
-
-                  <div className="total-item">
-                    <span>Total a Pagar:</span>
-                    <span>Bs {(Number(proveedor.totalPagar) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                  </div>
-
-                  <div className="total-item">
-                    <span>Pagado:</span>
-                    <span>Bs {(Number(proveedor.totalMontoPagado) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                  <h5>Totales en Dólares ($)</h5>
+                  <div className="prov-mini-grid">
+                    <div className="prov-mini-card highlight-green">
+                      <span className="mini-label">Total a Pagar</span>
+                      <strong className="mini-value text-green">
+                        $ {(Number(proveedor.totalPagarDolares) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </strong>
+                    </div>
+                    <div className="prov-mini-card">
+                      <span className="mini-label">Pagado ($)</span>
+                      <strong className="mini-value">
+                        $ {(Number(proveedor.totalPagadoDolares) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </strong>
+                    </div>
                   </div>
                 </div>
 
+                {/* Totales en Bolívares */}
                 <div className="proveedor-totales">
-                  <h5>Totales en Dólares</h5>
-
-                  <div className="total-item">
-                    <span>Total a Pagar:</span>
-                    <span>$ {(Number(proveedor.totalPagarDolares) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
-                  </div>
-
-                  <div className="total-item">
-                    <span>Pagado:</span>
-                    <span>$ {(Number(proveedor.totalPagadoDolares) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                  <h5>Totales en Bolívares (Bs)</h5>
+                  <div className="prov-mini-grid">
+                    <div className="prov-mini-card">
+                      <span className="mini-label">Base Imponible</span>
+                      <strong className="mini-value">
+                        Bs {(Number(proveedor.totalBaseImponible) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </strong>
+                    </div>
+                    <div className="prov-mini-card">
+                      <span className="mini-label">Exento</span>
+                      <strong className="mini-value">
+                        Bs {(Number(proveedor.totalExcento) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </strong>
+                    </div>
+                    <div className="prov-mini-card">
+                      <span className="mini-label">IVA</span>
+                      <strong className="mini-value">
+                        Bs {(Number(proveedor.totalIva) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </strong>
+                    </div>
+                    <div className="prov-mini-card">
+                      <span className="mini-label">Total a Pagar</span>
+                      <strong className="mini-value">
+                        Bs {(Number(proveedor.totalPagar) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </strong>
+                    </div>
+                    <div className="prov-mini-card full-span">
+                      <span className="mini-label">Total Pagado en Bolívares</span>
+                      <strong className="mini-value">
+                        Bs {(Number(proveedor.totalMontoPagado) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </strong>
+                    </div>
                   </div>
                 </div>
 
+                {/* Detalle de Retenciones */}
                 <div className="retenciones-detalle">
                   <h5>Detalle de Retenciones</h5>
 
-                  <div className="retencion-tipo">
-                    <h6>IVA</h6>
-                    <div className="retencion-item">
-                      <span>Por Cobrar:</span>
-                      <span className="estado-pendiente">
-                        Bs {(Number(proveedor.retencionIvaPendiente) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </span>
+                  <div className="ret-cards-row">
+                    <div className="ret-box-modern">
+                      <h6>Retención IVA</h6>
+                      <div className="ret-line">
+                        <span>Por Cobrar</span>
+                        <strong className="ret-val-pending">
+                          Bs {(Number(proveedor.retencionIvaPendiente) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </strong>
+                      </div>
+                      <div className="ret-line">
+                        <span>Cobrado</span>
+                        <strong className="ret-val-ok">
+                          Bs {(Number(proveedor.retencionIvaCobrada) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </strong>
+                      </div>
                     </div>
-                    <div className="retencion-item">
-                      <span>Cobrado:</span>
-                      <span className="estado-bueno">
-                        Bs {(Number(proveedor.retencionIvaCobrada) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </span>
+
+                    <div className="ret-box-modern">
+                      <h6>Retención ISLR</h6>
+                      <div className="ret-line">
+                        <span>Por Cobrar</span>
+                        <strong className="ret-val-pending">
+                          Bs {(Number(proveedor.retencionIslrPendiente) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </strong>
+                      </div>
+                      <div className="ret-line">
+                        <span>Cobrado</span>
+                        <strong className="ret-val-ok">
+                          Bs {(Number(proveedor.retencionIslrCobrada) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </strong>
+                      </div>
                     </div>
                   </div>
 
-                  <div className="retencion-tipo">
-                    <h6>ISLR</h6>
-                    <div className="retencion-item">
-                      <span>Por Cobrar:</span>
-                      <span className="estado-pendiente">
-                        Bs {(Number(proveedor.retencionIslrPendiente) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </span>
-                    </div>
-                    <div className="retencion-item">
-                      <span>Cobrado:</span>
-                      <span className="estado-bueno">
-                        Bs {(Number(proveedor.retencionIslrCobrada) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="retencion-total">
-                    <div className="total-item">
-                      <strong>Total por Cobrar:</strong>
-                      <strong className="estado-pendiente">
+                  <div className="ret-summary-pills">
+                    <div className="ret-summary-pill pending">
+                      <span>Total por Cobrar</span>
+                      <strong>
                         Bs {(Number(proveedor.totalRetencionPorCobrar) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </strong>
                     </div>
-                    <div className="total-item">
-                      <strong>Total Cobrado:</strong>
-                      <strong className="estado-bueno">
+                    <div className="ret-summary-pill ok">
+                      <span>Total Cobrado</span>
+                      <strong>
                         Bs {(Number(proveedor.totalRetencionCobrada) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </strong>
                     </div>
                   </div>
                 </div>
-              </>
+              </div>
             ) : (
-              <div className="proveedor-info" style={{ textAlign: 'center', padding: '20px', fontStyle: 'italic', color: '#6b7280' }}>
-                Sin movimientos registrados
+              <div className="prov-empty-state">
+                Sin movimientos registrados en este proyecto
               </div>
             )}
           </div>

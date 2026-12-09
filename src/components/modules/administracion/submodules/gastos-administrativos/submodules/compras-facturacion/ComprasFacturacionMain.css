@@ -1,611 +1,349 @@
-/* src/components/modules/administracion/submodules/gastos-administrativos/submodules/compra-facturacion/ComprasFacturacionMain.css */
+/* ComprasFacturacionMain.css - Estilo Corporativo Moderno */
 
-/* Container */
 .compras-facturacion-main {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 0 1rem;
-  box-sizing: border-box;
-  width: 100%;
-}
-
-/* Header Container (New) */
-.compras-header-container {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  /* Removed gap to connect tabs to content/filters */
-  margin-bottom: 2rem;
-}
-
-/* Submodule Navigation (Tabs) */
-.submodule-navigation {
-  display: flex;
-  gap: 0.25rem;
-  align-items: flex-end;
-  flex-wrap: wrap;
-  padding: 0 0.5rem;
-  border-bottom: 1px solid #374151;
-  /* Line under tabs */
-  margin-bottom: 1rem;
-}
-
-.submodule-nav-btn {
-  background: transparent;
-  border: 1px solid transparent;
-  border-bottom: none;
-  padding: 0.75rem 1.25rem;
-  color: #9ca3af;
-  font-size: 0.95rem;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  border-radius: 0.5rem 0.5rem 0 0;
-  /* Tab shape */
-  font-weight: 500;
-  margin-bottom: -1px;
-  /* Overlap border */
-}
-
-.submodule-nav-btn:hover {
-  color: #f3f4f6;
-  background-color: rgba(255, 255, 255, 0.03);
-}
-
-.submodule-nav-btn.active {
-  background-color: #3b82f6;
-  /* Blue active tab */
-  color: white;
-  font-weight: 600;
-  border-color: #374151;
-  /* Border to match container */
-  border-bottom-color: #1f2937;
-  /* Match background of content below if any, or transparent */
-}
-
-/* Filters Row (Bottom Row) */
-.compras-filters-row {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  background-color: #1f2937;
-  padding: 1rem;
-  border-radius: 0.75rem;
-  border: 1px solid #374151;
-  flex-wrap: wrap;
-}
-
-/* Category Select */
-.category-select-dark {
-  padding: 0.6rem 1rem;
-  background-color: #111827;
-  border: 1px solid #374151;
-  border-radius: 0.5rem;
-  color: #f3f4f6;
-  font-size: 0.9rem;
-  min-width: 200px;
-  cursor: pointer;
-}
-
-.category-select-dark:focus {
-  outline: none;
-  border-color: #3b82f6;
-}
-
-/* Search Group */
-.search-filter-group {
-  display: flex;
-  flex: 1;
-  /* Takes available space */
-  min-width: 250px;
-}
-
-.search-container-dark {
-  position: relative;
-  width: 100%;
-}
-
-.search-icon {
-  position: absolute;
-  left: 0.75rem;
-  top: 50%;
-  transform: translateY(-50%);
-  color: #6b7280;
-  pointer-events: none;
-}
-
-.search-input-dark {
-  width: 100%;
-  padding: 0.6rem 1rem 0.6rem 2.5rem;
-  background-color: #111827;
-  border: 1px solid #374151;
-  border-radius: 0.5rem;
-  color: #f3f4f6;
-  font-size: 0.9rem;
-  transition: all 0.2s;
-  box-sizing: border-box;
-}
-
-.search-input-dark:focus {
-  outline: none;
-  border-color: #3b82f6;
-  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.1);
-}
-
-/* Date Filter Group */
-.date-filter-group {
-  display: flex;
-  gap: 1rem;
-  align-items: center;
-}
-
-.date-input-wrapper {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.date-input-wrapper label {
-  color: #ef4444;
-  /* Red color for "Desde"/"Hasta" labels as seen in some designs or just contrast */
-  font-size: 0.9rem;
-  font-weight: 500;
-}
-
-.date-input-dark {
-  padding: 0.5rem 0.75rem;
-  background-color: #111827;
-  border: 1px solid #374151;
-  border-radius: 0.375rem;
-  color: #f3f4f6;
-  font-size: 0.9rem;
-  font-family: inherit;
-  cursor: pointer;
-}
-
-.date-input-dark:focus {
-  outline: none;
-  border-color: #3b82f6;
-}
-
-/* Make date icon white in dark mode */
-.date-input-dark::-webkit-calendar-picker-indicator {
-  filter: invert(1);
-  cursor: pointer;
-}
-
-/* Grid principal (Existing) */
-.compras-facturacion-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 1.5rem;
-  margin-top: 2rem;
-  margin-bottom: 2rem;
-}
-
-/* Tarjetas principales (Existing) */
-.compras-facturacion-card {
-  background: var(--surface-color, #ffffff);
-  border-radius: 0.75rem;
   padding: 1.5rem;
-  box-shadow: var(--shadow, 0 4px 6px rgba(0, 0, 0, 0.1));
-  border: 1px solid var(--border-color, #e2e8f0);
-  transition: all 0.25s ease;
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  height: 100%;
-  min-height: 200px;
+  max-width: 1400px;
+  margin: 0 auto;
   box-sizing: border-box;
+}
+
+.cf-back-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  padding: 0.55rem 1rem;
+  border-radius: 8px;
+  color: #334155;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  margin-bottom: 1.25rem;
+  transition: all 0.2s ease;
+}
+
+.cf-back-button:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.cf-identity-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1.5rem;
+  background: #ffffff;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 1.25rem 1.75rem;
+  margin-bottom: 1.25rem;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
   position: relative;
   overflow: hidden;
 }
 
-.compras-facturacion-card::before {
+.cf-identity-card::before {
   content: "";
   position: absolute;
   top: 0;
   left: 0;
-  right: 0;
-  height: 4px;
-  background: linear-gradient(90deg,
-      var(--primary-color, #007bff),
-      var(--secondary-color, #6c757d));
-  transform: scaleX(0);
-  transition: transform 0.3s ease;
+  bottom: 0;
+  width: 5px;
+  background: linear-gradient(180deg, #1e40af 0%, #3b82f6 100%);
+}
+
+.cf-identity-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.45rem;
+}
+
+.cf-tag {
+  font-size: 0.72rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: 6px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.cf-tag.primary {
+  background: #eff6ff;
+  color: #1e40af;
+  border: 1px solid #dbeafe;
+}
+
+.cf-tag.neutral {
+  background: #f1f5f9;
+  color: #334155;
+  border: 1px solid #e2e8f0;
+}
+
+.cf-identity-title {
+  margin: 0 0 0.25rem 0;
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.cf-identity-sub {
+  margin: 0;
+  font-size: 0.9rem;
+  color: #64748b;
+}
+
+.cf-grand-total-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  background: #f8fafc;
+  padding: 0.75rem 1.25rem;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  min-width: 190px;
+}
+
+.cf-pill-label {
+  font-size: 0.74rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: #64748b;
+}
+
+.cf-pill-value {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: #15803d;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: nowrap;
+}
+
+.cf-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.cf-kpi-card {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+.cf-kpi-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.cf-kpi-icon svg {
+  width: 22px;
+  height: 22px;
+  fill: currentColor;
+}
+
+.cf-kpi-icon.primary {
+  background: #eff6ff;
+  color: #1e40af;
+}
+
+.cf-kpi-icon.info {
+  background: #f0f9ff;
+  color: #0369a1;
+}
+
+.cf-kpi-icon.purple {
+  background: #f3e8ff;
+  color: #7e22ce;
+}
+
+.cf-kpi-icon.success {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.cf-kpi-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.cf-kpi-label {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.cf-kpi-value {
+  font-size: 1.1rem;
+  font-weight: 800;
+  color: #0f172a;
+  white-space: nowrap;
+}
+
+.cf-kpi-value.text-green {
+  color: #15803d;
+}
+
+.compras-facturacion-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 1.25rem;
+}
+
+.compras-facturacion-card {
+  background: #ffffff;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 1.35rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1rem;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
 }
 
 .compras-facturacion-card:hover {
-  transform: translateY(-5px);
-  box-shadow: var(--shadow-md, 0 8px 15px rgba(0, 0, 0, 0.15));
-  border-color: var(--primary-color, #007bff);
+  transform: translateY(-3px);
+  border-color: #3b82f6;
+  box-shadow: 0 10px 22px rgba(30, 64, 175, 0.1);
 }
 
-.compras-facturacion-card:hover::before {
-  transform: scaleX(1);
+.cf-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
 }
 
 .compras-card-icon {
-  width: 70px;
-  margin: auto;
-  fill: #394bd3;
-  font-size: clamp(2.4rem, 6vw, 3.5rem);
-  margin-bottom: 1rem;
-  transition: transform 0.3s ease;
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  background: #eff6ff;
+  color: #1e40af;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
-.compras-facturacion-card:hover .compras-card-icon {
-  transform: scale(1.1);
+.compras-card-icon svg {
+  width: 24px;
+  height: 24px;
+  fill: currentColor;
 }
 
-.compras-card-content {
-  width: 100%;
+.cf-card-badge {
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: #f1f5f9;
+  color: #475569;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
 }
 
 .compras-card-content h3 {
-  color: var(--text-primary, #2d3748);
-  margin-bottom: 0.75rem;
-  font-size: clamp(1.1rem, 2.2vw, 1.5rem);
-  font-weight: 700;
-  line-height: 1.3;
+  margin: 0 0 0.4rem 0;
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #0f172a;
 }
 
 .compras-card-content p {
-  color: var(--text-secondary, #718096);
-  line-height: 1.6;
-  font-size: clamp(0.95rem, 1.8vw, 1rem);
-  margin: 0 0 1rem 0;
+  margin: 0;
+  font-size: 0.875rem;
+  color: #64748b;
+  line-height: 1.45;
 }
 
 .compras-card-footer {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-top: auto;
-  padding-top: 0.75rem;
-  border-top: 1px solid var(--border-light, #f1f5f9);
-  width: 100%;
+  padding-top: 0.85rem;
+  border-top: 1px solid #f1f5f9;
+  color: #64748b;
 }
 
-.compras-card-footer small {
-  color: var(--text-tertiary, #a0aec0);
-  font-size: 0.875rem;
+.cf-card-amount {
+  font-size: 1rem;
+  font-weight: 800;
+  color: #15803d;
 }
 
 .card-arrow {
-  color: var(--primary-color, #007bff);
-  font-size: 1.25rem;
-  transition: transform 0.3s ease;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #1e40af;
 }
 
-.compras-facturacion-card:hover .card-arrow {
-  transform: translateX(3px);
-}
-
-/* Sección de información */
-.compras-info-section {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: 1.5rem;
-  margin-top: 2rem;
-}
-
-.info-card {
-  background: var(--surface-color, #ffffff);
-  border-radius: 0.75rem;
-  padding: 1.5rem;
-  box-shadow: var(--shadow, 0 4px 6px rgba(0, 0, 0, 0.1));
-  border: 1px solid var(--border-color, #e2e8f0);
-}
-
-.info-card h4 {
-  color: var(--text-primary, #2d3748);
-  margin-bottom: 1rem;
-  font-size: 1.1rem;
-  font-weight: 600;
-}
-
-.info-stats {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
-.stat-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 0.5rem 0;
-  border-bottom: 1px solid var(--border-light, #f1f5f9);
-}
-
-.stat-label {
-  color: var(--text-secondary, #718096);
-  font-size: 0.9rem;
-}
-
-.stat-value {
-  color: var(--text-primary, #2d3748);
-  font-weight: 600;
-  font-size: 1rem;
-}
-
-.info-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-
-.info-list li {
-  color: var(--text-secondary, #718096);
-  padding: 0.5rem 0;
-  border-bottom: 1px solid var(--border-light, #f1f5f9);
-  font-size: 0.9rem;
-}
-
-.info-list li:last-child {
-  border-bottom: none;
-}
-
-/* ===== RESPONSIVE BREAKPOINTS ===== */
-
-/* Tablets */
-@media (max-width: 768px) {
-  .compras-facturacion-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .submodule-navigation {
-    flex-direction: column;
-    align-items: stretch;
-    border-bottom: none;
-  }
-
-  .submodule-nav-btn {
-    border-radius: 0.5rem;
-    margin-bottom: 0.5rem;
-  }
-
-  .compras-filters-row {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .search-filter-group {
-    flex-direction: column;
-  }
-
-  .search-container-dark,
-  .category-select-dark {
-    max-width: none;
-    width: 100%;
-  }
-
-  .date-filter-group {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .date-input-wrapper {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .date-input-dark {
-    width: 100%;
-    box-sizing: border-box;
-  }
-
-  .compras-info-section {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* Móviles grandes */
-@media (max-width: 639px) {
-  .compras-facturacion-main {
-    padding: 0 0.75rem;
-  }
-
-  .compras-facturacion-grid {
-    gap: 1rem;
-    margin-top: 1.5rem;
-  }
-
-  .compras-facturacion-card {
-    padding: 1rem;
-    min-height: 160px;
-  }
-
-  .compras-card-icon {
-    font-size: clamp(1.6rem, 6vw, 2.2rem);
-    margin-bottom: 0.75rem;
-  }
-
-  .compras-card-content h3 {
-    font-size: clamp(1rem, 3.8vw, 1.15rem);
-    margin-bottom: 0.5rem;
-  }
-
-  .compras-card-content p {
-    font-size: clamp(0.88rem, 3.2vw, 0.98rem);
-    margin-bottom: 0.75rem;
-  }
-
-  .compras-card-footer {
-    flex-direction: column;
-    gap: 0.5rem;
-    align-items: flex-start;
-  }
-}
-
-/* Modo oscuro */
-@media (prefers-color-scheme: dark) {
-
-  .compras-facturacion-card,
-  .info-card {
-    background: var(--surface-color, #2d3748);
-  }
-
-  .compras-card-content h3,
-  .info-card h4,
-  .stat-value {
-    color: var(--text-primary, #e2e8f0);
-  }
-
-  .compras-card-content p,
-  .stat-label,
-  .info-list li {
-    color: var(--text-secondary, #cbd5e0);
-  }
-
-  .compras-card-footer,
-  .stat-item,
-  .info-list li {
-    border-top-color: var(--border-light, #4a5568);
-    border-bottom-color: var(--border-light, #4a5568);
-  }
-
-  /* Note: Header styles are already dark by default, so no overrides needed here for them */
-}
-
-/* Info Button & Modal */
 .btn-info-circle {
-  background: transparent;
-  border: none;
-  padding: 0;
-  cursor: pointer;
-  display: flex;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #1e40af;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: transform 0.2s ease;
+  cursor: pointer;
 }
 
-.btn-info-circle:hover {
-  transform: scale(1.1);
-}
-
-.btn-info-circle svg {
-  fill: #fff;
-  width: 24px;
-  height: 24px;
-}
-
-.modal-info-content {
-  color: var(--text-primary);
-}
-
-.modal-info-content h3 {
-  margin-top: 1.5rem;
-  margin-bottom: 0.5rem;
-  color: var(--primary-color);
-}
-
-.modal-info-content ul {
-  padding-left: 1.5rem;
-}
-
-.modal-info-content li {
-  margin-bottom: 0.5rem;
-  line-height: 1.5;
-}
-
-/* List Summary Card (Shared) */
-.list-summary-card {
-  display: flex !important;
-  justify-content: space-between !important;
-  align-items: center !important;
-  background: #1f2937 !important;
-  border: 1px solid #374151 !important;
-  border-radius: 12px !important;
-  padding: 15px 20px !important;
-  gap: 15px !important;
-  width: fit-content !important;
-  min-width: 280px !important;
-  margin-bottom: 20px !important;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1) !important;
-}
-
-.list-card-icon-wrapper {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 5px;
-}
-
-.list-card-icon-wrapper svg {
-  width: 24px;
-  height: 24px;
-  fill: #fff;
-  color: #94a3b8;
-}
-
-.list-card-label {
-  color: #94a3b8;
-  font-size: 0.75rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-.list-card-value {
-  color: #f8fafc;
-  font-size: 1.8rem;
-  font-weight: 700;
-}
-
-/* Financial Summary Styles */
-.stat-content-wrapper {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  text-align: right;
-}
-
-.stat-subvalue {
-  display: block;
-  font-size: 0.95rem;
-  color: #10b981;
-  /* Green color for money */
-  font-weight: 600;
-  margin-top: 4px;
-}
-
-.compras-facturacion-main .total-highlight {
-  border-top: 1px solid #e2e8f0;
-  margin-top: 10px;
-  padding-top: 15px;
-  background-color: #f8fafc;
-  border-radius: 8px;
-  padding: 15px;
-}
-
-.big-total {
-  font-size: 1.8rem;
-  color: #059669;
-  /* Darker green */
-  font-weight: 800;
-  display: block;
-  text-align: right;
-}
-
-/* Dark mode adjustments for new styles */
-@media (prefers-color-scheme: dark) {
-  .compras-facturacion-main .total-highlight {
-    border-top-color: var(--border-light, #4a5568);
-    background-color: rgba(255, 255, 255, 0.05);
+@media (max-width: 768px) {
+  .compras-facturacion-main {
+    padding: 0.85rem;
   }
 
-  .stat-subvalue {
-    color: #34d399;
+  .cf-identity-card {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 1rem 1.15rem;
   }
 
-  .big-total {
-    color: #10b981;
+  .cf-grand-total-pill {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    min-width: 0;
+  }
+
+  .cf-kpi-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.65rem;
+  }
+
+  .cf-kpi-card {
+    padding: 0.7rem;
+    gap: 0.55rem;
+  }
+
+  .cf-kpi-icon {
+    width: 36px;
+    height: 36px;
+  }
+
+  .cf-kpi-value {
+    font-size: 0.92rem;
+  }
+
+  .cf-pill-value {
+    font-size: 1.1rem;
+  }
+
+  .compras-facturacion-grid {
+    grid-template-columns: 1fr;
   }
 }

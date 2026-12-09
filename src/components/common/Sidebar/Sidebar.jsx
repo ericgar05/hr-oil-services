@@ -66,12 +66,11 @@ const Sidebar = ({ items, isOpen, onToggle, isMobile }) => {
           <div className="sidebar-header">
             <div className="sidebar-header-content">
               <img
-                src="/logo-hyr.png"
-                alt="H&R Oil Services"
+                src="/dcp-icono.jpeg"
+                alt="Inversiones Dicopra C.A."
                 className="sidebar-logo"
               />
               <div className="sidebar-title-container">
-                <h3 className="sidebar-title">H&R OS C.A.</h3>
                 <p className="sidebar-subtitle">Sistema de Gestión</p>
               </div>
             </div>
